@@ -1,15 +1,116 @@
 /// Fast strict UTF-8 validator per RFC 3629 (rejects overlong forms, surrogates, and > U+10FFFF).
+///
+/// Uses overlapping register-width ASCII fast paths up to 16 bytes and portable `SIMD16<UInt8>`
+/// vector scanning (NEON on arm64, SSE/AVX on x86_64) for longer pure-ASCII inputs.
 @inlinable
 public func isValidUTF8(_ ptr: UnsafePointer<UInt8>, count: Int) -> Bool {
-    var i = 0
-    // Fast ASCII loop: check 8 bytes at a time when possible
-    while i &+ 8 <= count {
-        let word = UnsafeRawPointer(ptr.advanced(by: i)).loadUnaligned(as: UInt64.self)
-        if (word & 0x8080_8080_8080_8080) != 0 {
-            break
+    if count <= 16 {
+        if count >= 8 {
+            let raw = UnsafeRawPointer(ptr)
+            let lo = raw.loadUnaligned(as: UInt64.self)
+            let hi = raw.advanced(by: count &- 8).loadUnaligned(as: UInt64.self)
+            if ((lo | hi) & 0x8080_8080_8080_8080) == 0 {
+                return true
+            }
+        } else if count >= 4 {
+            let raw = UnsafeRawPointer(ptr)
+            let lo = raw.loadUnaligned(as: UInt32.self)
+            let hi = raw.advanced(by: count &- 4).loadUnaligned(as: UInt32.self)
+            if ((lo | hi) & 0x8080_8080) == 0 {
+                return true
+            }
+        } else if count > 0 {
+            if (ptr[0] | ptr[count >> 1] | ptr[count &- 1]) < 0x80 {
+                return true
+            }
+        } else {
+            return true
         }
-        i &+= 8
+        return isValidUTF8Scalar(ptr, count: count, start: 0)
     }
+
+    let raw = UnsafeRawPointer(ptr)
+    if count <= 32 {
+        let v0 = raw.loadUnaligned(as: SIMD16<UInt8>.self)
+        let v1 = raw.advanced(by: count &- 16).loadUnaligned(as: SIMD16<UInt8>.self)
+        if (v0 | v1).max() < 0x80 {
+            return true
+        }
+        return isValidUTF8Scalar(ptr, count: count, start: 0)
+    }
+    if count <= 64 {
+        let v0 = raw.loadUnaligned(as: SIMD16<UInt8>.self)
+        let v1 = raw.advanced(by: 16).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v2 = raw.advanced(by: count &- 32).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v3 = raw.advanced(by: count &- 16).loadUnaligned(as: SIMD16<UInt8>.self)
+        if ((v0 | v1) | (v2 | v3)).max() < 0x80 {
+            return true
+        }
+        return isValidUTF8Scalar(ptr, count: count, start: 0)
+    }
+    return isValidUTF8LongSIMD(ptr, count: count)
+}
+
+@usableFromInline
+@inline(never)
+internal func isValidUTF8LongSIMD(_ ptr: UnsafePointer<UInt8>, count: Int) -> Bool {
+    let raw = UnsafeRawPointer(ptr)
+    var i = 0
+
+    // 256-byte unrolled SIMD16<UInt8> ASCII scan (one horizontal max per 256 bytes).
+    while i &+ 256 <= count {
+        let base = raw.advanced(by: i)
+        let a0 = (base.loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 16).loadUnaligned(as: SIMD16<UInt8>.self))
+            | (base.advanced(by: 32).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 48).loadUnaligned(as: SIMD16<UInt8>.self))
+        let a1 = (base.advanced(by: 64).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 80).loadUnaligned(as: SIMD16<UInt8>.self))
+            | (base.advanced(by: 96).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 112).loadUnaligned(as: SIMD16<UInt8>.self))
+        let a2 = (base.advanced(by: 128).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 144).loadUnaligned(as: SIMD16<UInt8>.self))
+            | (base.advanced(by: 160).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 176).loadUnaligned(as: SIMD16<UInt8>.self))
+        let a3 = (base.advanced(by: 192).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 208).loadUnaligned(as: SIMD16<UInt8>.self))
+            | (base.advanced(by: 224).loadUnaligned(as: SIMD16<UInt8>.self)
+            | base.advanced(by: 240).loadUnaligned(as: SIMD16<UInt8>.self))
+        if ((a0 | a1) | (a2 | a3)).max() >= 0x80 {
+            return isValidUTF8Scalar(ptr, count: count, start: i)
+        }
+        i &+= 256
+    }
+
+    while i &+ 64 <= count {
+        let base = raw.advanced(by: i)
+        let v0 = base.loadUnaligned(as: SIMD16<UInt8>.self)
+        let v1 = base.advanced(by: 16).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v2 = base.advanced(by: 32).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v3 = base.advanced(by: 48).loadUnaligned(as: SIMD16<UInt8>.self)
+        if ((v0 | v1) | (v2 | v3)).max() >= 0x80 {
+            return isValidUTF8Scalar(ptr, count: count, start: i)
+        }
+        i &+= 64
+    }
+
+    if i < count {
+        let tail = raw.advanced(by: count &- 64)
+        let v0 = tail.loadUnaligned(as: SIMD16<UInt8>.self)
+        let v1 = tail.advanced(by: 16).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v2 = tail.advanced(by: 32).loadUnaligned(as: SIMD16<UInt8>.self)
+        let v3 = tail.advanced(by: 48).loadUnaligned(as: SIMD16<UInt8>.self)
+        if ((v0 | v1) | (v2 | v3)).max() >= 0x80 {
+            return isValidUTF8Scalar(ptr, count: count, start: i)
+        }
+    }
+    return true
+}
+
+@usableFromInline
+@inline(never)
+internal func isValidUTF8Scalar(_ ptr: UnsafePointer<UInt8>, count: Int, start: Int) -> Bool {
+    var i = start
     while i < count {
         let b0 = ptr[i]
         if b0 < 0x80 {

@@ -70,6 +70,56 @@ struct WireCodecTests {
             }
             #expect(!ok)
         }
+
+        // Exercise SIMD chunk boundaries (16, 32, 64, 128, 256) and overlapping windows.
+        let check: ([UInt8], Bool) -> Void = { bytes, expected in
+            let got = bytes.withUnsafeBufferPointer { buf in
+                buf.baseAddress.map { isValidUTF8($0, count: buf.count) } ?? true
+            }
+            #expect(got == expected)
+        }
+        let validSeqs: [[UInt8]] = [
+            Array("é".utf8),
+            Array("世界".utf8),
+            Array("🚀".utf8),
+        ]
+        let invalidSeqs: [[UInt8]] = [
+            [0x80],
+            [0xC0, 0x80],
+            [0xED, 0xA0, 0x80],
+            [0xF0, 0x80, 0x80, 0x80],
+            [0xF4, 0x90, 0x80, 0x80],
+            [0xE2, 0x82],
+            [0xF0, 0x9F, 0x9A],
+        ]
+        for n in 0...272 {
+            let ascii = [UInt8](repeating: 0x61, count: n)
+            check(ascii, true)
+            if n > 0 && (n <= 68 || n == 128 || n == 256 || n == 272) {
+                var bad = ascii
+                bad[n - 1] = 0xFF
+                check(bad, false)
+                bad[n - 1] = 0x61
+                bad[0] = 0x80
+                check(bad, false)
+            }
+        }
+        for boundary in [16, 32, 64, 128, 256] {
+            for shift in -4...4 {
+                let pos = boundary + shift
+                if pos < 0 { continue }
+                let prefix = [UInt8](repeating: 0x61, count: pos)
+                let suffix = [UInt8](repeating: 0x62, count: 64)
+                for seq in validSeqs {
+                    check(prefix + seq, true)
+                    check(prefix + seq + suffix, true)
+                }
+                for seq in invalidSeqs {
+                    check(prefix + seq, false)
+                    check(prefix + seq + suffix, false)
+                }
+            }
+        }
     }
 
     @Test("Single-pass backpatch widening past 16 KiB")
