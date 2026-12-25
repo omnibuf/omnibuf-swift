@@ -27,29 +27,6 @@ private func isOptionExtendee(_ fullName: String) -> Bool {
     }
 }
 
-private func isZeroDefaultValue(_ rawDefault: String, for field: FieldDescriptor) -> Bool {
-    switch field.type {
-    case .string, .bytes:
-        return rawDefault.isEmpty
-    case .bool:
-        return rawDefault == "false"
-    case .enum:
-        if let val = field.enumType?.value(named: rawDefault) {
-            return val.number == 0
-        }
-        return Int32(rawDefault) == 0
-    case .int32, .sint32, .sfixed32, .int64, .sint64, .sfixed64:
-        return Int64(rawDefault) == 0
-    case .uint32, .fixed32, .uint64, .fixed64:
-        return UInt64(rawDefault) == 0
-    case .float, .double:
-        guard let d = Double(rawDefault), !d.isNaN else { return false }
-        return d.bitPattern == 0
-    default:
-        return false
-    }
-}
-
 extension OmniBufCodeGenerator {
     /// Validates that a `Google_Protobuf_Edition` value is supported (proto2, proto3, or Editions 2023/2024/2026).
     public func validateEdition(_ edition: Google_Protobuf_Edition, fileName: String = "") throws {
@@ -107,14 +84,6 @@ extension OmniBufCodeGenerator {
             )
         }
 
-        func checkEnum(_ e: EnumDescriptor) throws {
-            if e.isClosed {
-                throw OmniBufEditionError(
-                    "omnibuf: editions CLOSED enums are not supported (\(e.fullName))"
-                )
-            }
-        }
-
         func visit(_ msg: Descriptor) throws {
             for ext in msg.extensions where !isOptionExtendee(ext.containingType.fullName) {
                 throw OmniBufEditionError(
@@ -126,18 +95,10 @@ extension OmniBufCodeGenerator {
                     "omnibuf: editions extension ranges are not supported (\(msg.fullName))"
                 )
             }
-            for e in msg.enums {
-                try checkEnum(e)
-            }
             for f in msg.fields {
                 if f.isRequired || f.features.fieldPresence == .legacyRequired {
                     throw OmniBufEditionError(
                         "omnibuf: editions LEGACY_REQUIRED fields are not supported (\(f.fullName))"
-                    )
-                }
-                if f.type == .enum, let enumType = f.enumType, enumType.isClosed {
-                    throw OmniBufEditionError(
-                        "omnibuf: editions CLOSED enum field \(f.fullName) references closed enum \(enumType.fullName)"
                     )
                 }
                 if f.type == .string && f.features.utf8Validation != .verify {
@@ -156,16 +117,14 @@ extension OmniBufCodeGenerator {
                             "omnibuf: editions utf8_validation = NONE is not supported on map value (\(f.fullName))"
                         )
                     }
-                    if vField.type == .enum, let enumType = vField.enumType, enumType.isClosed {
+                }
+                if f.defaultValue != nil {
+                    guard f.hasPresence else {
                         throw OmniBufEditionError(
-                            "omnibuf: editions CLOSED enum map value \(f.fullName) references closed enum \(enumType.fullName)"
+                            "omnibuf: editions default value is only supported on explicit-presence fields (\(f.fullName))"
                         )
                     }
-                }
-                if let rawDefault = f.defaultValue, !isZeroDefaultValue(rawDefault, for: f) {
-                    throw OmniBufEditionError(
-                        "omnibuf: editions custom non-zero default value '\(rawDefault)' is not supported (\(f.fullName))"
-                    )
+                    _ = try resolvedDefaultExpr(f)
                 }
             }
             for nested in msg.messages {
@@ -173,9 +132,6 @@ extension OmniBufCodeGenerator {
             }
         }
 
-        for e in file.enums {
-            try checkEnum(e)
-        }
         for msg in file.messages {
             try visit(msg)
         }

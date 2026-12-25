@@ -213,6 +213,209 @@ private struct PBE26Payload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
     }
 }
 
+// MARK: - Tier 2 SwiftProtobuf Closed Enum & Non-Zero Default Reference Types
+
+private enum PBClosedPriority: Int, SwiftProtobuf.Enum, Equatable, Hashable, Sendable {
+    typealias RawValue = Int
+    case low = 10
+    case neg = -5
+    case high = 20
+
+    init() { self = .low }
+}
+
+private enum PBClosedMapEnum: Int, SwiftProtobuf.Enum, Equatable, Hashable, Sendable {
+    typealias RawValue = Int
+    case zero = 0
+    case neg = -5
+    case active = 10
+
+    init() { self = .zero }
+}
+
+private struct PBDefaultsAndClosed: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, @unchecked Sendable, Equatable {
+    static let protoMessageName: String = "test.defaults.DefaultsAndClosed"
+
+    enum OneOf_Choice: Equatable, Sendable {
+        case branchPrio(PBClosedPriority)
+        case branchCode(Int32)
+    }
+
+    var _flag: Bool? = nil
+    var flag: Bool {
+        get { _flag ?? true }
+        set { _flag = newValue }
+    }
+    var hasFlag: Bool { _flag != nil }
+    mutating func clearFlag() { _flag = nil }
+
+    var _count: Int32? = nil
+    var count: Int32 {
+        get { _count ?? -42 }
+        set { _count = newValue }
+    }
+    var hasCount: Bool { _count != nil }
+
+    var _negZeroFloat: Float? = nil
+    var negZeroFloat: Float {
+        get { _negZeroFloat ?? -0.0 }
+        set { _negZeroFloat = newValue }
+    }
+    var hasNegZeroFloat: Bool { _negZeroFloat != nil }
+
+    var _negZeroDouble: Double? = nil
+    var negZeroDouble: Double {
+        get { _negZeroDouble ?? -0.0 }
+        set { _negZeroDouble = newValue }
+    }
+    var hasNegZeroDouble: Bool { _negZeroDouble != nil }
+
+    var _infDouble: Double? = nil
+    var infDouble: Double {
+        get { _infDouble ?? Double.infinity }
+        set { _infDouble = newValue }
+    }
+    var hasInfDouble: Bool { _infDouble != nil }
+
+    var _negInfDouble: Double? = nil
+    var negInfDouble: Double {
+        get { _negInfDouble ?? -Double.infinity }
+        set { _negInfDouble = newValue }
+    }
+    var hasNegInfDouble: Bool { _negInfDouble != nil }
+
+    var _nanDouble: Double? = nil
+    var nanDouble: Double {
+        get { _nanDouble ?? Double.nan }
+        set { _nanDouble = newValue }
+    }
+    var hasNanDouble: Bool { _nanDouble != nil }
+
+    var _text: String? = nil
+    var text: String {
+        get { _text ?? "line1\n\"quoted\"\\🚀" }
+        set { _text = newValue }
+    }
+    var hasText: Bool { _text != nil }
+
+    var _raw: Data? = nil
+    var raw: Data {
+        get { _raw ?? Data([0x00, 0xFF, 0xDE, 0xAD]) }
+        set { _raw = newValue }
+    }
+    var hasRaw: Bool { _raw != nil }
+
+    var _prioDefaultFirst: PBClosedPriority? = nil
+    var prioDefaultFirst: PBClosedPriority {
+        get { _prioDefaultFirst ?? .low }
+        set { _prioDefaultFirst = newValue }
+    }
+    var hasPrioDefaultFirst: Bool { _prioDefaultFirst != nil }
+
+    var _prioDefaultHigh: PBClosedPriority? = nil
+    var prioDefaultHigh: PBClosedPriority {
+        get { _prioDefaultHigh ?? .high }
+        set { _prioDefaultHigh = newValue }
+    }
+    var hasPrioDefaultHigh: Bool { _prioDefaultHigh != nil }
+
+    var prioNonOptional: PBClosedPriority = .low
+    var prioList: [PBClosedPriority] = []
+    var prioMap: [String: PBClosedMapEnum] = [:]
+    var choice: OneOf_Choice? = nil
+    var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    init() {}
+
+    mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+        while let fieldNumber = try decoder.nextFieldNumber() {
+            switch fieldNumber {
+            case 1: try decoder.decodeSingularBoolField(value: &self._flag)
+            case 2: try decoder.decodeSingularInt32Field(value: &self._count)
+            case 3: try decoder.decodeSingularFloatField(value: &self._negZeroFloat)
+            case 4: try decoder.decodeSingularDoubleField(value: &self._negZeroDouble)
+            case 5: try decoder.decodeSingularDoubleField(value: &self._infDouble)
+            case 6: try decoder.decodeSingularDoubleField(value: &self._negInfDouble)
+            case 7: try decoder.decodeSingularDoubleField(value: &self._nanDouble)
+            case 8: try decoder.decodeSingularStringField(value: &self._text)
+            case 9: try decoder.decodeSingularBytesField(value: &self._raw)
+            case 10: try decoder.decodeSingularEnumField(value: &self._prioDefaultFirst)
+            case 11: try decoder.decodeSingularEnumField(value: &self._prioDefaultHigh)
+            case 12: try decoder.decodeSingularEnumField(value: &self.prioNonOptional)
+            case 13: try decoder.decodeRepeatedEnumField(value: &self.prioList)
+            case 14:
+                try decoder.decodeMapField(
+                    fieldType: SwiftProtobuf._ProtobufEnumMap<SwiftProtobuf.ProtobufString, PBClosedMapEnum>.self,
+                    value: &self.prioMap
+                )
+            case 15:
+                var v: PBClosedPriority?
+                try decoder.decodeSingularEnumField(value: &v)
+                if let v = v {
+                    if self.choice != nil { try decoder.handleConflictingOneOf() }
+                    self.choice = .branchPrio(v)
+                }
+            case 16:
+                var v: Int32?
+                try decoder.decodeSingularInt32Field(value: &v)
+                if let v = v {
+                    if self.choice != nil { try decoder.handleConflictingOneOf() }
+                    self.choice = .branchCode(v)
+                }
+            default: break
+            }
+        }
+    }
+
+    func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+        if let v = self._flag { try visitor.visitSingularBoolField(value: v, fieldNumber: 1) }
+        if let v = self._count { try visitor.visitSingularInt32Field(value: v, fieldNumber: 2) }
+        if let v = self._negZeroFloat { try visitor.visitSingularFloatField(value: v, fieldNumber: 3) }
+        if let v = self._negZeroDouble { try visitor.visitSingularDoubleField(value: v, fieldNumber: 4) }
+        if let v = self._infDouble { try visitor.visitSingularDoubleField(value: v, fieldNumber: 5) }
+        if let v = self._negInfDouble { try visitor.visitSingularDoubleField(value: v, fieldNumber: 6) }
+        if let v = self._nanDouble { try visitor.visitSingularDoubleField(value: v, fieldNumber: 7) }
+        if let v = self._text { try visitor.visitSingularStringField(value: v, fieldNumber: 8) }
+        if let v = self._raw { try visitor.visitSingularBytesField(value: v, fieldNumber: 9) }
+        if let v = self._prioDefaultFirst { try visitor.visitSingularEnumField(value: v, fieldNumber: 10) }
+        if let v = self._prioDefaultHigh { try visitor.visitSingularEnumField(value: v, fieldNumber: 11) }
+        if self.prioNonOptional != .low { try visitor.visitSingularEnumField(value: self.prioNonOptional, fieldNumber: 12) }
+        if !self.prioList.isEmpty { try visitor.visitPackedEnumField(value: self.prioList, fieldNumber: 13) }
+        if !self.prioMap.isEmpty {
+            try visitor.visitMapField(
+                fieldType: SwiftProtobuf._ProtobufEnumMap<SwiftProtobuf.ProtobufString, PBClosedMapEnum>.self,
+                value: self.prioMap,
+                fieldNumber: 14
+            )
+        }
+        switch self.choice {
+        case .branchPrio(let v)?: try visitor.visitSingularEnumField(value: v, fieldNumber: 15)
+        case .branchCode(let v)?: try visitor.visitSingularInt32Field(value: v, fieldNumber: 16)
+        case nil: break
+        }
+        try unknownFields.traverse(visitor: &visitor)
+    }
+
+    static func == (lhs: PBDefaultsAndClosed, rhs: PBDefaultsAndClosed) -> Bool {
+        lhs._flag == rhs._flag
+            && lhs._count == rhs._count
+            && lhs._negZeroFloat?.bitPattern == rhs._negZeroFloat?.bitPattern
+            && lhs._negZeroDouble?.bitPattern == rhs._negZeroDouble?.bitPattern
+            && lhs._infDouble?.bitPattern == rhs._infDouble?.bitPattern
+            && lhs._negInfDouble?.bitPattern == rhs._negInfDouble?.bitPattern
+            && (lhs._nanDouble?.isNaN == true && rhs._nanDouble?.isNaN == true || lhs._nanDouble?.bitPattern == rhs._nanDouble?.bitPattern)
+            && lhs._text == rhs._text
+            && lhs._raw == rhs._raw
+            && lhs._prioDefaultFirst == rhs._prioDefaultFirst
+            && lhs._prioDefaultHigh == rhs._prioDefaultHigh
+            && lhs.prioNonOptional == rhs.prioNonOptional
+            && lhs.prioList == rhs.prioList
+            && lhs.prioMap == rhs.prioMap
+            && lhs.choice == rhs.choice
+            && lhs.unknownFields == rhs.unknownFields
+    }
+}
+
 // MARK: - Test Harness Helpers
 
 private struct ToolFailure: Error, CustomStringConvertible {
@@ -1170,76 +1373,7 @@ struct EditionsTests {
             }
         }
 
-        // 2. CLOSED enums: file-level, enum-level, nested, and cross-file (field & map value)
-        try assertRejected(
-            protos: [
-                "closed_file.proto": """
-                edition = "2023";
-                package neg;
-                option features.enum_type = CLOSED;
-                enum E { E_ZERO = 0; }
-                """,
-            ],
-            target: "closed_file.proto",
-            expectedSubstring: "CLOSED"
-        )
-        try assertRejected(
-            protos: [
-                "closed_nested.proto": """
-                edition = "2024";
-                package neg;
-                message M {
-                  enum Inner {
-                    option features.enum_type = CLOSED;
-                    INNER_UNSPECIFIED = 0;
-                  }
-                  Inner x = 1;
-                }
-                """,
-            ],
-            target: "closed_nested.proto",
-            expectedSubstring: "CLOSED"
-        )
-        try assertRejected(
-            protos: [
-                "legacy_enum.proto": """
-                syntax = "proto2";
-                package legacy;
-                enum ClosedLegacy { CLOSED_ZERO = 0; }
-                """,
-                "uses_closed.proto": """
-                edition = "2026";
-                package neg;
-                import "legacy_enum.proto";
-                message UsesClosed {
-                  legacy.ClosedLegacy e = 1;
-                }
-                """,
-            ],
-            target: "uses_closed.proto",
-            expectedSubstring: "CLOSED"
-        )
-        try assertRejected(
-            protos: [
-                "legacy_enum.proto": """
-                syntax = "proto2";
-                package legacy;
-                enum ClosedLegacy { CLOSED_ZERO = 0; }
-                """,
-                "uses_closed_map.proto": """
-                edition = "2026";
-                package neg;
-                import "legacy_enum.proto";
-                message UsesClosedMap {
-                  map<string, legacy.ClosedLegacy> m = 1;
-                }
-                """,
-            ],
-            target: "uses_closed_map.proto",
-            expectedSubstring: "CLOSED"
-        )
-
-        // 3. LEGACY_REQUIRED (top-level field in Edition 2023 and nested message field in Edition 2026)
+        // 2. LEGACY_REQUIRED (top-level field in Edition 2023 and nested message field in Edition 2026)
         try assertRejected(
             protos: [
                 "req_field.proto": """
@@ -1347,32 +1481,7 @@ struct EditionsTests {
             #expect(out.count == 1)
         }
 
-        // 5. Custom non-zero defaults
-        for (name, fieldDecl) in [
-            ("def_int.proto", "int32 x = 1 [default = 42];"),
-            ("def_bool.proto", "bool b = 1 [default = true];"),
-            ("def_str.proto", "string s = 1 [default = \"abc\"];"),
-            ("def_dbl.proto", "double d = 1 [default = 1.5];"),
-            ("def_neg_zero.proto", "double d = 1 [default = -0.0];"),
-            ("def_enum.proto", "S st = 1 [default = S_ONE];"),
-        ] {
-            try assertRejected(
-                protos: [
-                    name: """
-                    edition = "2023";
-                    package neg;
-                    enum S { S_ZERO = 0; S_ONE = 1; }
-                    message M {
-                      \(fieldDecl)
-                    }
-                    """,
-                ],
-                target: name,
-                expectedSubstring: "default value"
-            )
-        }
-
-        // 6. Non-option extensions & extension ranges in Editions
+        // 4. Non-option extensions & extension ranges in Editions
         try assertRejected(
             protos: [
                 "ext_range.proto": """
@@ -1448,5 +1557,714 @@ struct EditionsTests {
             target: "proto2_group.proto",
             expectedSubstring: "group"
         )
+    }
+
+    @Test("Editions CLOSED enums E2E: local, nested, imported (proto2 + editions), non-zero first value, negative/unknown round-trip, Opaque")
+    func testEditionsClosedEnumsEndToEnd() throws {
+        let legacyProto = """
+            syntax = "proto2";
+            package legacy;
+
+            enum LegacyClosed {
+              LEGACY_FIRST = 10;
+              LEGACY_NEG = -5;
+              LEGACY_SECOND = 20;
+            }
+
+            enum LegacyClosedMap {
+              LEGACY_MAP_ZERO = 0;
+              LEGACY_MAP_NEG = -5;
+              LEGACY_MAP_ACTIVE = 10;
+            }
+            """
+
+        let fileClosedProto = """
+            edition = "2023";
+            package closedfile;
+
+            option features.enum_type = CLOSED;
+
+            enum FileClosed {
+              option allow_alias = true;
+              FILE_CLOSED_START = 7;
+              FILE_CLOSED_ZERO = 0;
+              FILE_CLOSED_END = 9;
+              FILE_CLOSED_END_ALIAS = 9;
+            }
+            """
+
+        let consumerProto = """
+            edition = "2026";
+            package test.closed;
+
+            import "legacy_enum.proto";
+            import "file_closed.proto";
+
+            export enum LocalClosed {
+              option features.enum_type = CLOSED;
+              LOCAL_FIRST = 100;
+              LOCAL_NEG = -3;
+              LOCAL_SECOND = 200;
+            }
+
+            export enum LocalClosedMap {
+              option features.enum_type = CLOSED;
+              LOCAL_MAP_ZERO = 0;
+              LOCAL_MAP_NEG = -3;
+              LOCAL_MAP_SECOND = 200;
+            }
+
+            export message ClosedHolder {
+              enum NestedClosed {
+                option features.enum_type = CLOSED;
+                NESTED_FIRST = 42;
+                NESTED_ZERO = 0;
+              }
+
+              LocalClosed local_field = 1;
+              LocalClosed local_with_default = 2 [default = LOCAL_SECOND];
+              NestedClosed nested_field = 3;
+              legacy.LegacyClosed imported_proto2 = 4;
+              closedfile.FileClosed imported_editions = 5;
+              closedfile.FileClosed imported_alias_default = 6 [default = FILE_CLOSED_END_ALIAS];
+
+              repeated LocalClosed repeated_local = 7;
+              repeated legacy.LegacyClosed repeated_proto2 = 8;
+
+              map<string, LocalClosedMap> map_local = 9;
+              map<int32, legacy.LegacyClosedMap> map_proto2 = 10;
+
+              oneof choice {
+                LocalClosed oneof_local = 11;
+                legacy.LegacyClosed oneof_proto2 = 12 [default = LEGACY_SECOND];
+              }
+            }
+            """
+
+        try EditionsTestHarness.withTempDir { dir in
+            let descriptorSet = try EditionsTestHarness.compileProtosToDescriptorSet(
+                protos: [
+                    "legacy_enum.proto": legacyProto,
+                    "file_closed.proto": fileClosedProto,
+                    "consumer.proto": consumerProto,
+                ],
+                targets: ["legacy_enum.proto", "file_closed.proto", "consumer.proto"],
+                in: dir
+            )
+            let targetNames: Set<String> = ["legacy_enum.proto", "file_closed.proto", "consumer.proto"]
+            let targetFiles = descriptorSet.files.filter { targetNames.contains($0.name) }
+            let generator = OmniBufCodeGenerator()
+            let generated = try generator.generate(files: targetFiles)
+            #expect(generated.count == 3)
+
+            let driver = """
+                import Foundation
+                import OmniBuf
+
+                func check(_ cond: Bool, _ msg: String, line: UInt = #line) {
+                    if !cond {
+                        FileHandle.standardError.write(Data("FAIL line \\(line): \\(msg)\\n".utf8))
+                        exit(1)
+                    }
+                }
+
+                // 1. Default init() on closed enums uses the FIRST declared enumerator (even if non-zero or 0 appears later)
+                check(LocalClosed() == .localFirst && LocalClosed().rawValue == 100, "LocalClosed() must be .localFirst (100)")
+                check(ClosedHolder_NestedClosed() == .nestedFirst && ClosedHolder_NestedClosed().rawValue == 42, "NestedClosed() must be .nestedFirst (42), not 0")
+                check(LegacyClosed() == .legacyFirst && LegacyClosed().rawValue == 10, "LegacyClosed() must be .legacyFirst (10)")
+                check(FileClosed() == .fileClosedStart && FileClosed().rawValue == 7, "FileClosed() must be .fileClosedStart (7), not 0")
+                check(FileClosed.fileClosedEndAlias == .fileClosedEnd, "alias must match canonical case")
+
+                // 2. Absent message encodes to empty bytes and getters resolve to first declared enumerator / explicit default
+                let absent = ClosedHolder()
+                let absentBytes = try absent.encodeOmniBuf()
+                check(absentBytes.isEmpty, "absent ClosedHolder must encode to empty bytes")
+                check(!absent.hasLocalField && absent.localField == nil && absent.getLocalField() == .localFirst, "absent localField default mismatch")
+                check(!absent.hasLocalWithDefault && absent.getLocalWithDefault() == .localSecond, "absent localWithDefault mismatch")
+                check(!absent.hasNestedField && absent.getNestedField() == .nestedFirst, "absent nestedField must default to .nestedFirst (42)")
+                check(!absent.hasImportedProto2 && absent.getImportedProto2() == .legacyFirst, "absent importedProto2 must default to .legacyFirst (10)")
+                check(!absent.hasImportedEditions && absent.getImportedEditions() == .fileClosedStart, "absent importedEditions must default to .fileClosedStart (7)")
+                check(!absent.hasImportedAliasDefault && absent.getImportedAliasDefault() == .fileClosedEnd, "absent importedAliasDefault must default to .fileClosedEnd (9)")
+                check(absent.getOneofLocal() == .localFirst, "inactive oneof_local must default to .localFirst")
+                check(absent.getOneofProto2() == .legacySecond, "inactive oneof_proto2 must default to .legacySecond")
+
+                let opAbsent = OpaqueClosedHolder(absentBytes)
+                check(opAbsent.getLocalField() == nil && opAbsent.getLocalFieldOrDefault() == .localFirst, "Opaque absent localField mismatch")
+                check(opAbsent.getLocalWithDefault() == nil && opAbsent.getLocalWithDefaultOrDefault() == .localSecond, "Opaque absent localWithDefault mismatch")
+                check(opAbsent.getNestedField() == nil && opAbsent.getNestedFieldOrDefault() == .nestedFirst, "Opaque absent nestedField mismatch")
+                check(opAbsent.getImportedProto2() == nil && opAbsent.getImportedProto2OrDefault() == .legacyFirst, "Opaque absent importedProto2 mismatch")
+                check(opAbsent.getImportedEditions() == nil && opAbsent.getImportedEditionsOrDefault() == .fileClosedStart, "Opaque absent importedEditions mismatch")
+                check(opAbsent.getImportedAliasDefault() == nil && opAbsent.getImportedAliasDefaultOrDefault() == .fileClosedEnd, "Opaque absent importedAliasDefault mismatch")
+                check(opAbsent.getOneofLocal() == nil && opAbsent.getOneofLocalOrDefault() == .localFirst, "Opaque inactive oneof_local mismatch")
+                check(opAbsent.getOneofProto2() == nil && opAbsent.getOneofProto2OrDefault() == .legacySecond, "Opaque inactive oneof_proto2 mismatch")
+
+                // 3. Present fields equal to first-enumerator default or explicit 0 emit WireSint and preserve presence
+                let presentDefaults = ClosedHolder(
+                    localField: .localFirst,
+                    localWithDefault: .localSecond,
+                    nestedField: .nestedZero,
+                    importedProto2: .legacyFirst,
+                    importedEditions: .fileClosedZero,
+                    importedAliasDefault: .fileClosedEndAlias,
+                    choice: .oneofLocal(.localFirst)
+                )
+                let presentBytes = try presentDefaults.encodeOmniBuf()
+                check(!presentBytes.isEmpty, "present closed enum defaults must emit wire bytes")
+                // Verify WireSint on the wire via OmniBufReader
+                var wireTagCount = 0
+                try presentBytes.withUnsafeBufferPointer { buf in
+                    var r = OmniBufReader(buf)
+                    while !r.isAtEnd {
+                        let (fnum, wt) = try r.readTag()
+                        check(wt == WireType.wireSint, "closed enum field \\(fnum) must use WireSint, got \\(wt)")
+                        _ = try r.readSint32()
+                        wireTagCount += 1
+                    }
+                }
+                check(wireTagCount == 7, "expected 7 closed enum WireSint fields, got \\(wireTagCount)")
+                let presentDecoded = try ClosedHolder.decoded(from: presentBytes)
+                check(presentDecoded == presentDefaults, "present closed enum round-trip mismatch")
+                check(presentDecoded.hasLocalField && presentDecoded.getLocalField() == .localFirst, "present localFirst mismatch")
+                check(presentDecoded.hasNestedField && presentDecoded.getNestedField() == .nestedZero, "present nestedZero (0) must NOT collapse to default 42")
+                check(presentDecoded.hasImportedEditions && presentDecoded.getImportedEditions() == .fileClosedZero, "present fileClosedZero (0) must NOT collapse to default 7")
+
+                // 4. Unknown numeric values (including 0 when undeclared, negative integers, Int32.min) round-trip across singular, repeated, map, oneof
+                let unknownMsg = ClosedHolder(
+                    localField: .UNRECOGNIZED(-99),
+                    localWithDefault: .UNRECOGNIZED(0),
+                    nestedField: .UNRECOGNIZED(Int32.min),
+                    importedProto2: .UNRECOGNIZED(-777),
+                    importedEditions: .UNRECOGNIZED(555),
+                    repeatedLocal: [.localFirst, .localNeg, .UNRECOGNIZED(0), .UNRECOGNIZED(-42), .UNRECOGNIZED(999)],
+                    repeatedProto2: [.legacyFirst, .legacyNeg, .UNRECOGNIZED(-1), .UNRECOGNIZED(12345)],
+                    mapLocal: ["known": .localMapSecond, "zero": .localMapZero, "neg": .UNRECOGNIZED(-17)],
+                    mapProto2: [1: .legacyMapNeg, 2: .UNRECOGNIZED(-88)],
+                    choice: .oneofProto2(.UNRECOGNIZED(-555))
+                )
+                let unknownBytes = try unknownMsg.encodeOmniBuf()
+                let unknownDecoded = try ClosedHolder.decoded(from: unknownBytes)
+                check(unknownDecoded == unknownMsg, "unknown closed enum values must round-trip losslessly in Tier 1")
+                check(unknownDecoded.getLocalField() == .UNRECOGNIZED(-99), "negative unknown localField mismatch")
+                check(unknownDecoded.getLocalWithDefault() == .UNRECOGNIZED(0), "undeclared 0 on closed enum must preserve UNRECOGNIZED(0)")
+                check(unknownDecoded.getNestedField() == .UNRECOGNIZED(Int32.min), "Int32.min unknown closed enum mismatch")
+                check(unknownDecoded.getImportedProto2() == .UNRECOGNIZED(-777), "imported proto2 unknown negative mismatch")
+                check(unknownDecoded.getOneofProto2() == .UNRECOGNIZED(-555), "oneof unknown negative mismatch")
+
+                var opUnknown = OpaqueClosedHolder(unknownBytes)
+                check(opUnknown.getLocalField() == .UNRECOGNIZED(-99) && opUnknown.getLocalFieldOrDefault() == .UNRECOGNIZED(-99), "Opaque unknown localField mismatch")
+                check(opUnknown.getLocalWithDefault() == .UNRECOGNIZED(0), "Opaque undeclared 0 mismatch")
+                check(opUnknown.getImportedProto2() == .UNRECOGNIZED(-777), "Opaque imported proto2 unknown mismatch")
+                check(opUnknown.getOneofProto2() == .UNRECOGNIZED(-555) && opUnknown.getOneofProto2OrDefault() == .UNRECOGNIZED(-555), "Opaque oneof unknown mismatch")
+
+                // Opaque clear back to nil removes from wire and resets to default
+                opUnknown.setLocalField(nil)
+                opUnknown.setImportedProto2(nil)
+                check(opUnknown.getLocalField() == nil && opUnknown.getLocalFieldOrDefault() == .localFirst, "Opaque cleared localField must resolve to .localFirst")
+                let spliced = try ClosedHolder.decoded(from: try opUnknown.tryMarshal())
+                check(spliced.localField == nil && spliced.getLocalField() == .localFirst, "spliced cleared localField mismatch")
+                check(spliced.importedProto2 == nil && spliced.getImportedProto2() == .legacyFirst, "spliced cleared importedProto2 mismatch")
+                check(spliced.nestedField == .UNRECOGNIZED(Int32.min), "untouched nestedField must survive splice")
+
+                // 5. Replace mode resets absent fields back to default
+                var replaced = unknownMsg
+                try replaced.decodeOmniBuf(from: [])
+                check(replaced.localField == nil && replaced.getLocalField() == .localFirst, "replace mode must reset localField to absent/default")
+                check(replaced.importedProto2 == nil && replaced.getImportedProto2() == .legacyFirst, "replace mode must reset importedProto2 to absent/default")
+                check(replaced.repeatedLocal.isEmpty && replaced.mapLocal.isEmpty && replaced.choice == nil, "replace mode must clear repeated/map/oneof")
+
+                print("CLOSED_OK")
+                """
+
+            try EditionsTestHarness.compileAndRunGeneratedSwift(
+                generatedFiles: generated,
+                driverSource: driver,
+                in: dir
+            )
+        }
+    }
+
+    @Test("Editions non-zero [default = ...] E2E: bool, ints, floats (-0.0/inf/-inf/nan), escaped strings/bytes, enums, Opaque, replace mode")
+    func testEditionsNonZeroDefaultsEndToEnd() throws {
+        let protoSource = #"""
+            edition = "2023";
+            package test.defaults;
+
+            enum OpenStatus {
+              OPEN_STATUS_ZERO = 0;
+              OPEN_STATUS_ACTIVE = 2;
+            }
+
+            enum ClosedKind {
+              option features.enum_type = CLOSED;
+              CLOSED_KIND_FIRST = 11;
+              CLOSED_KIND_SECOND = 22;
+            }
+
+            message AllDefaults {
+              bool f_bool = 1 [default = true];
+              int32 f_int32 = 2 [default = -42];
+              int32 f_int32_min = 3 [default = -2147483648];
+              int64 f_int64_min = 4 [default = -9223372036854775808];
+              uint32 f_uint32 = 5 [default = 4294967295];
+              uint64 f_uint64 = 6 [default = 18446744073709551615];
+              sint32 f_sint32 = 7 [default = -7];
+              sint64 f_sint64 = 8 [default = 1234567890123];
+              fixed32 f_fixed32 = 9 [default = 305419896];
+              fixed64 f_fixed64 = 10 [default = 999999999999];
+              sfixed32 f_sfixed32 = 11 [default = -123];
+              sfixed64 f_sfixed64 = 12 [default = -456];
+
+              float f_float_val = 13 [default = 2.5];
+              float f_float_neg_zero = 14 [default = -0.0];
+              float f_float_inf = 15 [default = inf];
+              float f_float_neg_inf = 16 [default = -inf];
+              float f_float_nan = 17 [default = nan];
+
+              double f_double_val = 18 [default = -3.141592653589793];
+              double f_double_neg_zero = 19 [default = -0.0];
+              double f_double_inf = 20 [default = inf];
+              double f_double_neg_inf = 21 [default = -inf];
+              double f_double_nan = 22 [default = nan];
+
+              string f_string = 23 [default = "hello\n\r\t\"\\(x)\000café 日本語 🚀"];
+              bytes f_bytes = 24 [default = "\000\377\xde\xad\xbe\xef\n\r\t\"\'\\hi"];
+              OpenStatus f_open_enum = 25 [default = OPEN_STATUS_ACTIVE];
+              ClosedKind f_closed_default = 26 [default = CLOSED_KIND_SECOND];
+              ClosedKind f_closed_first = 27;
+
+              oneof pick {
+                int32 p_int = 30 [default = 77];
+                double p_neg_zero = 31 [default = -0.0];
+                string p_str = 32 [default = "oneof-def"];
+                ClosedKind p_closed = 33;
+              }
+            }
+            """#
+
+        try EditionsTestHarness.withTempDir { dir in
+            let descriptorSet = try EditionsTestHarness.compileProtosToDescriptorSet(
+                protos: ["all_defaults.proto": protoSource],
+                targets: ["all_defaults.proto"],
+                in: dir
+            )
+            let generator = OmniBufCodeGenerator()
+            let generated = try generator.generate(files: descriptorSet.files.filter { $0.name == "all_defaults.proto" })
+            #expect(generated.count == 1)
+
+            let driver = #"""
+                import Foundation
+                import OmniBuf
+
+                func check(_ cond: Bool, _ msg: String, line: UInt = #line) {
+                    if !cond {
+                        FileHandle.standardError.write(Data("FAIL line \(line): \(msg)\n".utf8))
+                        exit(1)
+                    }
+                }
+
+                let expectedStr = "hello\n\r\t\"\\(x)\0café 日本語 🚀"
+                let expectedBytes: [UInt8] = [0x00, 0xFF, 0xDE, 0xAD, 0xBE, 0xEF, 0x0A, 0x0D, 0x09, 0x22, 0x27, 0x5C, 0x68, 0x69]
+
+                // 1. Absent message encodes to 0 bytes; getters & Opaque OrDefault getters resolve to declared defaults
+                let absent = AllDefaults()
+                let absentBytes = try absent.encodeOmniBuf()
+                check(absentBytes.isEmpty, "absent AllDefaults must encode to empty bytes")
+
+                check(!absent.hasFBool && absent.getFBool() == true, "bool default mismatch")
+                check(!absent.hasFInt32 && absent.getFInt32() == -42, "int32 default mismatch")
+                check(absent.getFInt32Min() == Int32.min, "int32 min default mismatch")
+                check(absent.getFInt64Min() == Int64.min, "int64 min default mismatch")
+                check(absent.getFUint32() == UInt32.max, "uint32 max default mismatch")
+                check(absent.getFUint64() == UInt64.max, "uint64 max default mismatch")
+                check(absent.getFSint32() == -7, "sint32 default mismatch")
+                check(absent.getFSint64() == 1234567890123, "sint64 default mismatch")
+                check(absent.getFFixed32() == 305419896, "fixed32 default mismatch")
+                check(absent.getFFixed64() == 999999999999, "fixed64 default mismatch")
+                check(absent.getFSfixed32() == -123, "sfixed32 default mismatch")
+                check(absent.getFSfixed64() == -456, "sfixed64 default mismatch")
+
+                check(absent.getFFloatVal() == 2.5, "float default mismatch")
+                check(absent.getFFloatNegZero().bitPattern == Float(-0.0).bitPattern, "float -0.0 default bitPattern mismatch")
+                check(absent.getFFloatInf() == Float.infinity, "float inf default mismatch")
+                check(absent.getFFloatNegInf() == -Float.infinity, "float -inf default mismatch")
+                check(absent.getFFloatNan().isNaN, "float nan default mismatch")
+
+                check(absent.getFDoubleVal() == -3.141592653589793, "double default mismatch")
+                check(absent.getFDoubleNegZero().bitPattern == Double(-0.0).bitPattern, "double -0.0 default bitPattern mismatch")
+                check(absent.getFDoubleInf() == Double.infinity, "double inf default mismatch")
+                check(absent.getFDoubleNegInf() == -Double.infinity, "double -inf default mismatch")
+                check(absent.getFDoubleNan().isNaN, "double nan default mismatch")
+
+                check(absent.getFString() == expectedStr, "escaped UTF-8 string default mismatch: got \(absent.getFString().debugDescription)")
+                check(absent.getFBytes() == expectedBytes, "C-escaped bytes default mismatch: got \(absent.getFBytes())")
+                check(absent.getFOpenEnum() == .openStatusActive, "open enum default mismatch")
+                check(absent.getFClosedDefault() == .closedKindSecond, "closed enum explicit default mismatch")
+                check(absent.getFClosedFirst() == .closedKindFirst, "closed enum first enumerator default mismatch")
+
+                check(absent.getPInt() == 77, "oneof int default mismatch")
+                check(absent.getPNegZero().bitPattern == Double(-0.0).bitPattern, "oneof -0.0 default mismatch")
+                check(absent.getPStr() == "oneof-def", "oneof string default mismatch")
+                check(absent.getPClosed() == .closedKindFirst, "oneof closed enum default mismatch")
+
+                let opAbsent = OpaqueAllDefaults(absentBytes)
+                check(opAbsent.getFBool() == nil && opAbsent.getFBoolOrDefault() == true, "Opaque bool default mismatch")
+                check(opAbsent.getFInt32() == nil && opAbsent.getFInt32OrDefault() == -42, "Opaque int32 default mismatch")
+                check(opAbsent.getFFloatNegZero() == nil && opAbsent.getFFloatNegZeroOrDefault().bitPattern == Float(-0.0).bitPattern, "Opaque float -0.0 default mismatch")
+                check(opAbsent.getFDoubleNegZero() == nil && opAbsent.getFDoubleNegZeroOrDefault().bitPattern == Double(-0.0).bitPattern, "Opaque double -0.0 default mismatch")
+                check(opAbsent.getFDoubleInfOrDefault() == Double.infinity && opAbsent.getFDoubleNegInfOrDefault() == -Double.infinity && opAbsent.getFDoubleNanOrDefault().isNaN, "Opaque special double defaults mismatch")
+                check(opAbsent.getFString() == nil && opAbsent.getFStringOrDefault() == expectedStr, "Opaque string default mismatch")
+                check(opAbsent.getFBytes() == nil && opAbsent.getFBytesOrDefault() == expectedBytes, "Opaque bytes default mismatch")
+                check(opAbsent.getFOpenEnumOrDefault() == .openStatusActive && opAbsent.getFClosedDefaultOrDefault() == .closedKindSecond && opAbsent.getFClosedFirstOrDefault() == .closedKindFirst, "Opaque enum defaults mismatch")
+                check(opAbsent.getPInt() == nil && opAbsent.getPIntOrDefault() == 77, "Opaque oneof int default mismatch")
+                check(opAbsent.getPNegZero() == nil && opAbsent.getPNegZeroOrDefault().bitPattern == Double(-0.0).bitPattern, "Opaque oneof -0.0 default mismatch")
+                check(opAbsent.getPClosed() == nil && opAbsent.getPClosedOrDefault() == .closedKindFirst, "Opaque oneof closed default mismatch")
+
+                // 2. Present fields equal to declared defaults MUST be emitted on the wire
+                let equalToDefault = AllDefaults(
+                    fBool: true,
+                    fInt32: -42,
+                    fFloatNegZero: -0.0,
+                    fFloatInf: .infinity,
+                    fFloatNegInf: -.infinity,
+                    fFloatNan: .nan,
+                    fDoubleNegZero: -0.0,
+                    fDoubleInf: .infinity,
+                    fDoubleNegInf: -.infinity,
+                    fDoubleNan: .nan,
+                    fString: expectedStr,
+                    fBytes: expectedBytes,
+                    fOpenEnum: .openStatusActive,
+                    fClosedDefault: .closedKindSecond,
+                    fClosedFirst: .closedKindFirst,
+                    pick: .pNegZero(-0.0)
+                )
+                let eqBytes = try equalToDefault.encodeOmniBuf()
+                check(!eqBytes.isEmpty, "fields set to declared defaults must emit wire bytes")
+                let eqDecoded = try AllDefaults.decoded(from: eqBytes)
+                check(eqDecoded.hasFBool && eqDecoded.fBool == true, "present default bool must stay present")
+                check(eqDecoded.hasFInt32 && eqDecoded.fInt32 == -42, "present default int32 must stay present")
+                check(eqDecoded.hasFFloatNegZero && eqDecoded.fFloatNegZero?.bitPattern == Float(-0.0).bitPattern, "present -0.0 float mismatch")
+                check(eqDecoded.hasFFloatNan && eqDecoded.fFloatNan?.isNaN == true, "present nan float mismatch")
+                check(eqDecoded.hasFDoubleNegZero && eqDecoded.fDoubleNegZero?.bitPattern == Double(-0.0).bitPattern, "present -0.0 double mismatch")
+                check(eqDecoded.hasFDoubleInf && eqDecoded.fDoubleInf == .infinity, "present inf double mismatch")
+                check(eqDecoded.hasFDoubleNegInf && eqDecoded.fDoubleNegInf == -.infinity, "present -inf double mismatch")
+                check(eqDecoded.hasFDoubleNan && eqDecoded.fDoubleNan?.isNaN == true, "present nan double mismatch")
+                check(eqDecoded.hasFString && eqDecoded.fString == expectedStr, "present default string mismatch")
+                check(eqDecoded.hasFBytes && eqDecoded.fBytes == expectedBytes, "present default bytes mismatch")
+                check(eqDecoded.hasFOpenEnum && eqDecoded.fOpenEnum == .openStatusActive, "present default open enum mismatch")
+                check(eqDecoded.hasFClosedDefault && eqDecoded.fClosedDefault == .closedKindSecond, "present default closed enum mismatch")
+                check(eqDecoded.hasFClosedFirst && eqDecoded.fClosedFirst == .closedKindFirst, "present closed first enum mismatch")
+                if case .pNegZero(let v) = eqDecoded.pick {
+                    check(v.bitPattern == Double(-0.0).bitPattern, "present oneof -0.0 bitPattern mismatch")
+                } else {
+                    check(false, "present oneof -0.0 was not preserved")
+                }
+
+                // 3. Explicit zero / +0.0 / false / "" / [] MUST emit on wire and override non-zero / -0.0 defaults
+                let explicitZero = AllDefaults(
+                    fBool: false,
+                    fInt32: 0,
+                    fFloatVal: 0.0,
+                    fFloatNegZero: 0.0,
+                    fDoubleVal: 0.0,
+                    fDoubleNegZero: 0.0,
+                    fDoubleNan: 0.0,
+                    fString: "",
+                    fBytes: [],
+                    fOpenEnum: .openStatusZero,
+                    fClosedDefault: .UNRECOGNIZED(0),
+                    fClosedFirst: .UNRECOGNIZED(0),
+                    pick: .pNegZero(0.0)
+                )
+                let zeroBytes = try explicitZero.encodeOmniBuf()
+                check(!zeroBytes.isEmpty, "explicit zero/+0.0 must emit wire bytes")
+                let zeroDecoded = try AllDefaults.decoded(from: zeroBytes)
+                check(zeroDecoded.hasFBool && zeroDecoded.getFBool() == false, "explicit false must override default true")
+                check(zeroDecoded.hasFInt32 && zeroDecoded.getFInt32() == 0, "explicit 0 must override default -42")
+                check(zeroDecoded.hasFFloatNegZero && zeroDecoded.getFFloatNegZero().bitPattern == 0, "explicit +0.0 float must override default -0.0")
+                check(zeroDecoded.hasFDoubleNegZero && zeroDecoded.getFDoubleNegZero().bitPattern == 0, "explicit +0.0 double must override default -0.0")
+                check(zeroDecoded.hasFDoubleNan && zeroDecoded.getFDoubleNan() == 0.0, "explicit 0.0 double must override default nan")
+                check(zeroDecoded.hasFString && zeroDecoded.getFString() == "", "explicit empty string must override default")
+                check(zeroDecoded.hasFBytes && zeroDecoded.getFBytes() == [], "explicit empty bytes must override default")
+                check(zeroDecoded.hasFOpenEnum && zeroDecoded.getFOpenEnum() == .openStatusZero, "explicit enum(0) must override default")
+                check(zeroDecoded.getPNegZero().bitPattern == 0, "explicit oneof +0.0 must override default -0.0")
+
+                let opZero = OpaqueAllDefaults(zeroBytes)
+                check(opZero.getFBool() == false && opZero.getFBoolOrDefault() == false, "Opaque explicit false mismatch")
+                check(opZero.getFInt32() == 0 && opZero.getFInt32OrDefault() == 0, "Opaque explicit 0 mismatch")
+                check(opZero.getFFloatNegZero()?.bitPattern == 0 && opZero.getFFloatNegZeroOrDefault().bitPattern == 0, "Opaque explicit +0.0 float mismatch")
+                check(opZero.getFDoubleNegZero()?.bitPattern == 0 && opZero.getFDoubleNegZeroOrDefault().bitPattern == 0, "Opaque explicit +0.0 double mismatch")
+                check(opZero.getFString() == "" && opZero.getFStringOrDefault() == "", "Opaque explicit empty string mismatch")
+                check(opZero.getFBytes() == [] && opZero.getFBytesOrDefault() == [], "Opaque explicit empty bytes mismatch")
+                check(opZero.getPNegZero()?.bitPattern == 0 && opZero.getPNegZeroOrDefault().bitPattern == 0, "Opaque oneof +0.0 mismatch")
+
+                // 4. Replace mode resets absent fields back to defaults; merge mode preserves omitted fields
+                var replaced = explicitZero
+                try replaced.decodeOmniBuf(from: [])
+                check(!replaced.hasFBool && replaced.getFBool() == true, "replace mode must reset bool to default true")
+                check(!replaced.hasFInt32 && replaced.getFInt32() == -42, "replace mode must reset int32 to default -42")
+                check(!replaced.hasFFloatNegZero && replaced.getFFloatNegZero().bitPattern == Float(-0.0).bitPattern, "replace mode must reset float to -0.0")
+                check(!replaced.hasFDoubleNegZero && replaced.getFDoubleNegZero().bitPattern == Double(-0.0).bitPattern, "replace mode must reset double to -0.0")
+                check(!replaced.hasFString && replaced.getFString() == expectedStr, "replace mode must reset string to default")
+                check(!replaced.hasFBytes && replaced.getFBytes() == expectedBytes, "replace mode must reset bytes to default")
+                check(!replaced.hasFClosedFirst && replaced.getFClosedFirst() == .closedKindFirst, "replace mode must reset closed enum to first enumerator")
+
+                var merged = AllDefaults(fBool: false, fInt32: 100, fDoubleNegZero: 5.0)
+                try merged.mergeOmniBuf(from: try AllDefaults(fInt32: 0, fDoubleNegZero: 0.0).encodeOmniBuf())
+                check(merged.getFBool() == false, "merge must preserve omitted fBool")
+                check(merged.getFInt32() == 0, "merge must overwrite fInt32 with explicit 0")
+                check(merged.getFDoubleNegZero().bitPattern == 0, "merge must overwrite fDoubleNegZero with explicit +0.0")
+
+                // 5. Opaque splicing: clear present +0.0 back to nil -> decoded resets to -0.0 default
+                var opEdit = OpaqueAllDefaults(zeroBytes)
+                opEdit.setFDoubleNegZero(nil)
+                opEdit.setFBool(nil)
+                let editedDecoded = try AllDefaults.decoded(from: try opEdit.tryMarshal())
+                check(!editedDecoded.hasFDoubleNegZero && editedDecoded.getFDoubleNegZero().bitPattern == Double(-0.0).bitPattern, "Opaque clear must restore -0.0 default")
+                check(!editedDecoded.hasFBool && editedDecoded.getFBool() == true, "Opaque clear must restore bool true default")
+                check(editedDecoded.hasFInt32 && editedDecoded.getFInt32() == 0, "Opaque untouched explicit 0 must remain")
+
+                print("DEFAULTS_OK")
+                """#
+
+            try EditionsTestHarness.compileAndRunGeneratedSwift(
+                generatedFiles: generated,
+                driverSource: driver,
+                in: dir
+            )
+        }
+    }
+
+    @Test("Tier 2 SwiftProtobuf closed enums (unknown skip) & non-zero defaults + Tier 1 wire equivalence")
+    func testTier2ClosedEnumsAndNonZeroDefaults() throws {
+        // 1. Absent Tier 2 message encodes to empty bytes and getters resolve to declared defaults
+        let absent = PBDefaultsAndClosed()
+        let absentBytes = try OmniBufProtobuf.encode(absent)
+        #expect(absentBytes.isEmpty)
+        #expect(!absent.hasFlag && absent.flag == true)
+        #expect(!absent.hasCount && absent.count == -42)
+        #expect(!absent.hasNegZeroFloat && absent.negZeroFloat.bitPattern == Float(-0.0).bitPattern)
+        #expect(!absent.hasNegZeroDouble && absent.negZeroDouble.bitPattern == Double(-0.0).bitPattern)
+        #expect(!absent.hasInfDouble && absent.infDouble == Double.infinity)
+        #expect(!absent.hasNegInfDouble && absent.negInfDouble == -Double.infinity)
+        #expect(!absent.hasNanDouble && absent.nanDouble.isNaN)
+        #expect(!absent.hasText && absent.text == "line1\n\"quoted\"\\🚀")
+        #expect(!absent.hasRaw && absent.raw == Data([0x00, 0xFF, 0xDE, 0xAD]))
+        #expect(!absent.hasPrioDefaultFirst && absent.prioDefaultFirst == .low)
+        #expect(!absent.hasPrioDefaultHigh && absent.prioDefaultHigh == .high)
+
+        // 2. Present fields equal to defaults emit wire bytes and round-trip with presence
+        var eqDefault = PBDefaultsAndClosed()
+        eqDefault.flag = true
+        eqDefault.count = -42
+        eqDefault.negZeroFloat = -0.0
+        eqDefault.negZeroDouble = -0.0
+        eqDefault.infDouble = .infinity
+        eqDefault.negInfDouble = -.infinity
+        eqDefault.nanDouble = .nan
+        eqDefault.text = "line1\n\"quoted\"\\🚀"
+        eqDefault.raw = Data([0x00, 0xFF, 0xDE, 0xAD])
+        eqDefault.prioDefaultFirst = .low
+        eqDefault.prioDefaultHigh = .high
+        eqDefault.prioList = [.low, .neg, .high]
+        eqDefault.prioMap = ["a": .active, "b": .neg]
+        eqDefault.choice = .branchPrio(.neg)
+        let eqBytes = try OmniBufProtobuf.encode(eqDefault)
+        #expect(!eqBytes.isEmpty)
+        let eqDecoded = try OmniBufProtobuf.decode(PBDefaultsAndClosed.self, from: eqBytes)
+        #expect(eqDecoded == eqDefault)
+        #expect(eqDecoded.hasFlag && eqDecoded.flag == true)
+        #expect(eqDecoded.hasNegZeroFloat && eqDecoded.negZeroFloat.bitPattern == Float(-0.0).bitPattern)
+        #expect(eqDecoded.hasNegZeroDouble && eqDecoded.negZeroDouble.bitPattern == Double(-0.0).bitPattern)
+        #expect(eqDecoded.hasNanDouble && eqDecoded.nanDouble.isNaN)
+        #expect(eqDecoded.hasPrioDefaultFirst && eqDecoded.prioDefaultFirst == .low)
+        #expect(eqDecoded.hasPrioDefaultHigh && eqDecoded.prioDefaultHigh == .high)
+
+        // 3. Explicit zero / +0.0 / false / "" / Data() emit wire bytes and override defaults
+        var explicitZero = PBDefaultsAndClosed()
+        explicitZero.flag = false
+        explicitZero.count = 0
+        explicitZero.negZeroFloat = 0.0
+        explicitZero.negZeroDouble = 0.0
+        explicitZero.text = ""
+        explicitZero.raw = Data()
+        let zeroBytes = try OmniBufProtobuf.encode(explicitZero)
+        #expect(!zeroBytes.isEmpty)
+        let zeroDecoded = try OmniBufProtobuf.decode(PBDefaultsAndClosed.self, from: zeroBytes)
+        #expect(zeroDecoded == explicitZero)
+        #expect(zeroDecoded.hasFlag && zeroDecoded.flag == false)
+        #expect(zeroDecoded.hasCount && zeroDecoded.count == 0)
+        #expect(zeroDecoded.hasNegZeroFloat && zeroDecoded.negZeroFloat.bitPattern == 0)
+        #expect(zeroDecoded.hasNegZeroDouble && zeroDecoded.negZeroDouble.bitPattern == 0)
+        #expect(zeroDecoded.hasText && zeroDecoded.text == "")
+        #expect(zeroDecoded.hasRaw && zeroDecoded.raw == Data())
+
+        // 4. Replace mode resets absent fields back to defaults
+        var replaced = explicitZero
+        try OmniBufProtobuf.decode(into: &replaced, from: [])
+        #expect(!replaced.hasFlag && replaced.flag == true)
+        #expect(!replaced.hasCount && replaced.count == -42)
+        #expect(!replaced.hasNegZeroFloat && replaced.negZeroFloat.bitPattern == Float(-0.0).bitPattern)
+        #expect(!replaced.hasNegZeroDouble && replaced.negZeroDouble.bitPattern == Double(-0.0).bitPattern)
+        #expect(!replaced.hasPrioDefaultFirst && replaced.prioDefaultFirst == .low)
+        #expect(!replaced.hasPrioDefaultHigh && replaced.prioDefaultHigh == .high)
+
+        // 5. Tier 2 closed enum unknown numeric values (init?(rawValue:) == nil) are skipped cleanly without throwing/crashing
+        var w = OmniBufWriter()
+        // Field 10 (_prioDefaultFirst): unknown 999
+        w.appendTag(fieldNumber: 10, wireType: WireType.wireSint)
+        w.appendZigZag32(999)
+        // Field 11 (_prioDefaultHigh): negative unknown -77
+        w.appendTag(fieldNumber: 11, wireType: WireType.wireSint)
+        w.appendZigZag32(-77)
+        // Field 12 (prioNonOptional): unknown 0 (not a valid PBClosedPriority case!)
+        w.appendTag(fieldNumber: 12, wireType: WireType.wireSint)
+        w.appendZigZag32(0)
+        // Field 13 (prioList): [.low(10), unknown(999), .neg(-5), unknown(-77), .high(20)]
+        w.appendTag(fieldNumber: 13, wireType: WireType.wireArray)
+        let arrLen = w.reserveLength2()
+        w.appendByte(WireType.wireSint)
+        w.appendVarint(5)
+        w.appendZigZag32(10)
+        w.appendZigZag32(999)
+        w.appendZigZag32(-5)
+        w.appendZigZag32(-77)
+        w.appendZigZag32(20)
+        w.backpatchLength2(at: arrLen)
+        // Field 14 (prioMap): ["a": 10, "bad1": 999, "bad2": -77, "b": -5]
+        w.appendTag(fieldNumber: 14, wireType: WireType.wireMap)
+        let mapLen = w.reserveLength2()
+        w.appendTwoBytes(WireType.wireString, WireType.wireSint)
+        w.appendVarint(4)
+        w.appendStringValue("a"); w.appendZigZag32(10)
+        w.appendStringValue("bad1"); w.appendZigZag32(999)
+        w.appendStringValue("bad2"); w.appendZigZag32(-77)
+        w.appendStringValue("b"); w.appendZigZag32(-5)
+        w.backpatchLength2(at: mapLen)
+        // Field 15 (oneof branchPrio): unknown -555
+        w.appendTag(fieldNumber: 15, wireType: WireType.wireSint)
+        w.appendZigZag32(-555)
+
+        let unknownEnumWire = w.toBytes()
+        let decodedUnknown = try OmniBufProtobuf.decode(PBDefaultsAndClosed.self, from: unknownEnumWire)
+        #expect(!decodedUnknown.hasPrioDefaultFirst && decodedUnknown.prioDefaultFirst == .low)
+        #expect(!decodedUnknown.hasPrioDefaultHigh && decodedUnknown.prioDefaultHigh == .high)
+        #expect(decodedUnknown.prioNonOptional == .low)
+        #expect(decodedUnknown.prioList == [.low, .neg, .high])
+        #expect(decodedUnknown.prioMap == ["a": .active, "b": .neg])
+        #expect(decodedUnknown.choice == nil)
+
+        // Merge mode: unknown closed enum value leaves existing singular value and oneof intact
+        var mergeExisting = PBDefaultsAndClosed()
+        mergeExisting.prioDefaultFirst = .high
+        mergeExisting.choice = .branchCode(123)
+        try OmniBufProtobuf.merge(into: &mergeExisting, from: unknownEnumWire)
+        #expect(mergeExisting.hasPrioDefaultFirst && mergeExisting.prioDefaultFirst == .high)
+        #expect(mergeExisting.choice == .branchCode(123))
+
+        // 6. Byte-for-byte wire equivalence between Tier 1 generated code and Tier 2 SwiftProtobuf
+        let protoSource = #"""
+            edition = "2023";
+            package test.defaults;
+
+            enum ClosedPriority {
+              option features.enum_type = CLOSED;
+              CLOSED_PRIORITY_LOW = 10;
+              CLOSED_PRIORITY_NEG = -5;
+              CLOSED_PRIORITY_HIGH = 20;
+            }
+
+            enum ClosedMapEnum {
+              option features.enum_type = CLOSED;
+              CLOSED_MAP_ZERO = 0;
+              CLOSED_MAP_NEG = -5;
+              CLOSED_MAP_ACTIVE = 10;
+            }
+
+            message DefaultsAndClosed {
+              bool flag = 1 [default = true];
+              int32 count = 2 [default = -42];
+              float neg_zero_float = 3 [default = -0.0];
+              double neg_zero_double = 4 [default = -0.0];
+              double inf_double = 5 [default = inf];
+              double neg_inf_double = 6 [default = -inf];
+              double nan_double = 7 [default = nan];
+              string text = 8 [default = "line1\n\"quoted\"\\🚀"];
+              bytes raw = 9 [default = "\000\377\xde\xad"];
+              ClosedPriority prio_default_first = 10;
+              ClosedPriority prio_default_high = 11 [default = CLOSED_PRIORITY_HIGH];
+              ClosedPriority prio_extra = 12;
+              repeated ClosedPriority prio_list = 13;
+              map<string, ClosedMapEnum> prio_map = 14;
+              oneof choice {
+                ClosedPriority branch_prio = 15;
+                int32 branch_code = 16 [default = 5];
+              }
+            }
+            """#
+
+        try EditionsTestHarness.withTempDir { dir in
+            let ds = try EditionsTestHarness.compileProtosToDescriptorSet(
+                protos: ["tier_equiv.proto": protoSource],
+                targets: ["tier_equiv.proto"],
+                in: dir
+            )
+            let generator = OmniBufCodeGenerator()
+            let generated = try generator.generate(files: ds.files.filter { $0.name == "tier_equiv.proto" })
+
+            let eqHex = EditionsTestHarness.swiftByteArrayLiteral(eqBytes)
+            let zeroHex = EditionsTestHarness.swiftByteArrayLiteral(zeroBytes)
+            let driver = #"""
+                import Foundation
+                import OmniBuf
+
+                func check(_ cond: Bool, _ msg: String, line: UInt = #line) {
+                    if !cond {
+                        FileHandle.standardError.write(Data("FAIL line \(line): \(msg)\n".utf8))
+                        exit(1)
+                    }
+                }
+
+                let tier2EqBytes: [UInt8] = \#(eqHex)
+                let t1Eq = DefaultsAndClosed(
+                    flag: true,
+                    count: -42,
+                    negZeroFloat: -0.0,
+                    negZeroDouble: -0.0,
+                    infDouble: .infinity,
+                    negInfDouble: -.infinity,
+                    nanDouble: .nan,
+                    text: "line1\n\"quoted\"\\🚀",
+                    raw: [0x00, 0xFF, 0xDE, 0xAD],
+                    prioDefaultFirst: .closedPriorityLow,
+                    prioDefaultHigh: .closedPriorityHigh,
+                    prioList: [.closedPriorityLow, .closedPriorityNeg, .closedPriorityHigh],
+                    prioMap: ["a": .closedMapActive, "b": .closedMapNeg],
+                    choice: .branchPrio(.closedPriorityNeg)
+                )
+                let t1EqBytes = try t1Eq.encodeOmniBuf()
+                check(t1EqBytes == tier2EqBytes, "Tier 1 vs Tier 2 equal-to-default wire bytes diverged")
+
+                let tier2ZeroBytes: [UInt8] = \#(zeroHex)
+                let t1Zero = DefaultsAndClosed(
+                    flag: false,
+                    count: 0,
+                    negZeroFloat: 0.0,
+                    negZeroDouble: 0.0,
+                    text: "",
+                    raw: []
+                )
+                let t1ZeroBytes = try t1Zero.encodeOmniBuf()
+                check(t1ZeroBytes == tier2ZeroBytes, "Tier 1 vs Tier 2 explicit-zero wire bytes diverged")
+
+                print("TIER2_EQUIV_OK")
+                """#
+
+            try EditionsTestHarness.compileAndRunGeneratedSwift(
+                generatedFiles: generated,
+                driverSource: driver,
+                in: dir
+            )
+        }
     }
 }

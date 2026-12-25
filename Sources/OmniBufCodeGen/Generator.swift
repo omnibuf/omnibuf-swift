@@ -37,7 +37,7 @@ public struct OmniBufCodeGenerator: Sendable {
             emitEnum(e, into: &out, indent: "")
         }
         for msg in file.messages {
-            emitMessage(msg, into: &out, indent: "")
+            try emitMessage(msg, into: &out, indent: "")
         }
         return out
     }

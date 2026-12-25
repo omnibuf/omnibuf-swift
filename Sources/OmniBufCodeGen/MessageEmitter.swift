@@ -5,7 +5,7 @@ extension OmniBufCodeGenerator {
 
     func emitEnum(_ e: EnumDescriptor, into out: inout String, indent: String) {
         let name = swiftEnumName(e)
-        if isEditionsFile(e.file) {
+        if isEditionsFile(e.file) || e.file.edition == .proto2 {
             out += "\(indent)public enum \(name): RawRepresentable, Sendable, Equatable, Hashable {\n"
             out += "\(indent)    public typealias RawValue = Int32\n\n"
             var seenRawValues: [Int32: String] = [:]
@@ -21,9 +21,8 @@ extension OmniBufCodeGenerator {
                 }
             }
             out += "\(indent)    case UNRECOGNIZED(Int32)\n\n"
-            let defaultCase = seenRawValues[0] ?? canonicalCases.first?.caseName ?? "UNRECOGNIZED(0)"
-            if seenRawValues[0] != nil || canonicalCases.first != nil {
-                out += "\(indent)    public init() { self = .\(defaultCase) }\n\n"
+            if let firstCase = canonicalCases.first?.caseName {
+                out += "\(indent)    public init() { self = .\(firstCase) }\n\n"
             } else {
                 out += "\(indent)    public init() { self = .UNRECOGNIZED(0) }\n\n"
             }
@@ -64,11 +63,11 @@ extension OmniBufCodeGenerator {
 
     // MARK: - Message Generation
 
-    func emitMessage(_ msg: Descriptor, into out: inout String, indent: String) {
+    func emitMessage(_ msg: Descriptor, into out: inout String, indent: String) throws {
         if msg.options.mapEntry { return }
 
         for nested in msg.messages where !nested.options.mapEntry {
-            emitMessage(nested, into: &out, indent: indent)
+            try emitMessage(nested, into: &out, indent: indent)
         }
         for nestedEnum in msg.enums {
             emitEnum(nestedEnum, into: &out, indent: indent)
@@ -119,6 +118,45 @@ extension OmniBufCodeGenerator {
             out += "\(indent)    public init() {\n"
             out += "\(indent)        self.init(\(initParams[0].name): \(initParams[0].defaultExpr))\n"
             out += "\(indent)    }\n\n"
+        }
+
+        // Default-resolving getters & presence helpers for Editions explicit-presence fields
+        let existingPropNames = Set(regularFields.map { camelCaseRaw($0.name) } + realOneofs.map { camelCaseRaw($0.name) })
+        for f in regularFields where editionPresence(f) {
+            let prop = camelCase(f.name)
+            let pName = pascalCase(f.name)
+            let baseType = swiftSingularBaseType(f)
+            let defaultExpr = try resolvedDefaultExpr(f)
+            if !existingPropNames.contains("has\(pName)") {
+                out += "\(indent)    @inlinable\n"
+                out += "\(indent)    public var has\(pName): Bool {\n"
+                out += "\(indent)        self.\(prop) != nil\n"
+                out += "\(indent)    }\n\n"
+            }
+            if !existingPropNames.contains("get\(pName)") {
+                out += "\(indent)    @inlinable\n"
+                out += "\(indent)    public func get\(pName)() -> \(baseType) {\n"
+                out += "\(indent)        self.\(prop) ?? \(defaultExpr)\n"
+                out += "\(indent)    }\n\n"
+            }
+        }
+        if isEditionsFile(msg.file) {
+            for oneof in realOneofs {
+                let oneofProp = camelCase(oneof.name)
+                for bf in oneof.fields.sorted(by: { $0.number < $1.number }) where !isMessageField(bf) {
+                    let bPascal = pascalCase(bf.name)
+                    if !existingPropNames.contains("get\(bPascal)") {
+                        let bCase = camelCase(bf.name)
+                        let baseType = swiftSingularBaseType(bf)
+                        let defaultExpr = try resolvedDefaultExpr(bf)
+                        out += "\(indent)    @inlinable\n"
+                        out += "\(indent)    public func get\(bPascal)() -> \(baseType) {\n"
+                        out += "\(indent)        if case .\(bCase)(let v) = self.\(oneofProp) { return v }\n"
+                        out += "\(indent)        return \(defaultExpr)\n"
+                        out += "\(indent)    }\n\n"
+                    }
+                }
+            }
         }
 
         // Single-pass O(N) depth-bounded size hint for initial OmniBufWriter capacity
@@ -296,7 +334,7 @@ extension OmniBufCodeGenerator {
         out += "\(indent)}\n\n"
 
         // Lazy Opaque View & Wire Splicer
-        emitOpaqueView(msg, into: &out, indent: indent)
+        try emitOpaqueView(msg, into: &out, indent: indent)
     }
 
     // MARK: - Oneof Field Encoding & Decoding

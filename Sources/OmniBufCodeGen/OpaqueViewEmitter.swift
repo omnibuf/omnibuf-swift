@@ -22,7 +22,7 @@ extension OmniBufCodeGenerator {
         }
     }
 
-    func emitOpaqueView(_ msg: Descriptor, into out: inout String, indent: String) {
+    func emitOpaqueView(_ msg: Descriptor, into out: inout String, indent: String) throws {
         let name = swiftTypeName(msg)
         let opaqueName = "Opaque\(name)"
         let fields = msg.fields.sorted { $0.number < $1.number }
@@ -131,26 +131,40 @@ extension OmniBufCodeGenerator {
                 out += "\(indent)    }\n"
             } else if f.type == .enum {
                 let enumName = swiftEnumName(f.enumType!)
+                let defaultExpr = try resolvedDefaultExpr(f)
                 let presenceSuffix = editionPresence(f) ? "?" : ""
                 out += "\(indent)    @inlinable\n"
                 out += "\(indent)    public func get\(pName)() -> \(enumName)\(presenceSuffix) {\n"
                 out += "\(indent)        if \(isDirtyExpr) { return dirty_\(f.name) }\n"
                 if editionPresence(f) {
                     out += "\(indent)        guard withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: \(num), expectedWireType: WireType.wireSint) }) != nil else { return nil }\n"
+                } else {
+                    out += "\(indent)        guard withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: \(num), expectedWireType: WireType.wireSint) }) != nil else { return \(defaultExpr) }\n"
                 }
                 out += "\(indent)        return \(enumName)(rawValue: withSlice { OpaqueWire.readSint32(in: $0, fieldNumber: \(num)) }) ?? \(enumName)()\n"
                 out += "\(indent)    }\n"
+                if editionPresence(f) {
+                    out += "\(indent)    @inlinable\n"
+                    out += "\(indent)    public func get\(pName)OrDefault() -> \(enumName) {\n"
+                    out += "\(indent)        get\(pName)() ?? \(defaultExpr)\n"
+                    out += "\(indent)    }\n"
+                }
                 out += "\(indent)    @inlinable\n"
                 out += "\(indent)    public mutating func set\(pName)(_ value: \(enumName)\(presenceSuffix)) {\n"
                 out += "\(indent)        dirty_\(f.name) = value\n"
                 out += "\(indent)        \(markDirtyStmt)\n"
                 out += "\(indent)    }\n"
             } else if f.type == .bool && editionPresence(f) {
+                let defaultExpr = try resolvedDefaultExpr(f)
                 out += "\(indent)    @inlinable\n"
                 out += "\(indent)    public func get\(pName)() -> Bool? {\n"
                 out += "\(indent)        if \(isDirtyExpr) { return dirty_\(f.name) }\n"
                 out += "\(indent)        guard let loc = withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: \(num), expectedWireType: WireType.wireBoolFalse) }) else { return nil }\n"
                 out += "\(indent)        return loc.wireType == WireType.wireBoolTrue\n"
+                out += "\(indent)    }\n"
+                out += "\(indent)    @inlinable\n"
+                out += "\(indent)    public func get\(pName)OrDefault() -> Bool {\n"
+                out += "\(indent)        get\(pName)() ?? \(defaultExpr)\n"
                 out += "\(indent)    }\n"
                 out += "\(indent)    @inlinable\n"
                 out += "\(indent)    public mutating func set\(pName)(_ value: Bool?) {\n"
@@ -167,6 +181,13 @@ extension OmniBufCodeGenerator {
                 }
                 out += "\(indent)        return withSlice { OpaqueWire.\(readFn)(in: $0, fieldNumber: \(num)) }\n"
                 out += "\(indent)    }\n"
+                if editionPresence(f) {
+                    let defaultExpr = try resolvedDefaultExpr(f)
+                    out += "\(indent)    @inlinable\n"
+                    out += "\(indent)    public func get\(pName)OrDefault() -> \(swiftSingularBaseType(f)) {\n"
+                    out += "\(indent)        get\(pName)() ?? \(defaultExpr)\n"
+                    out += "\(indent)    }\n"
+                }
                 out += "\(indent)    @inlinable\n"
                 out += "\(indent)    public mutating func set\(pName)(_ value: \(swiftFieldType(f, in: msg))) {\n"
                 out += "\(indent)        dirty_\(f.name) = value\n"
@@ -267,6 +288,13 @@ extension OmniBufCodeGenerator {
                     out += "\(indent)        if case .\(bCase)(let v) = get\(oneofPascal)() { return v }\n"
                     out += "\(indent)        return nil\n"
                     out += "\(indent)    }\n"
+                    if isEditionsFile(msg.file) {
+                        let defaultExpr = try resolvedDefaultExpr(bf)
+                        out += "\(indent)    @inlinable\n"
+                        out += "\(indent)    public func get\(bPascal)OrDefault() -> \(baseType) {\n"
+                        out += "\(indent)        get\(bPascal)() ?? \(defaultExpr)\n"
+                        out += "\(indent)    }\n"
+                    }
                     out += "\(indent)    @inlinable\n"
                     out += "\(indent)    public mutating func set\(bPascal)(_ value: \(baseType)) {\n"
                     out += "\(indent)        set\(oneofPascal)(.\(bCase)(value))\n"

@@ -233,7 +233,7 @@ private struct OmniBufVisitor: SwiftProtobuf.Visitor {
     mutating func visitSingularEnumField<E: SwiftProtobuf.Enum>(value: E, fieldNumber: Int) throws {
         write { w in
             w.appendTag(fieldNumber: UInt32(fieldNumber), wireType: WireType.wireSint)
-            w.appendZigZag(Int64(value.rawValue))
+            w.appendZigZag32(Int32(truncatingIfNeeded: value.rawValue))
         }
     }
 
@@ -410,7 +410,7 @@ private struct OmniBufVisitor: SwiftProtobuf.Visitor {
 
     mutating func visitRepeatedEnumField<E: SwiftProtobuf.Enum>(value: [E], fieldNumber: Int) throws {
         try writeArray(fieldNumber: fieldNumber, elemType: WireType.wireSint, count: value.count) { w in
-            for v in value { w.appendZigZag(Int64(v.rawValue)) }
+            for v in value { w.appendZigZag32(Int32(truncatingIfNeeded: v.rawValue)) }
         }
     }
     mutating func visitPackedEnumField<E: SwiftProtobuf.Enum>(value: [E], fieldNumber: Int) throws {
@@ -493,7 +493,7 @@ private struct OmniBufVisitor: SwiftProtobuf.Visitor {
             let keys = sortedMapKeys(Array(value.keys), keyType: KeyType.self, deterministic: det)
             for k in keys {
                 try appendMapScalar(k, fieldType: KeyType.self, to: &w)
-                w.appendZigZag(Int64(value[k]!.rawValue))
+                w.appendZigZag32(Int32(truncatingIfNeeded: value[k]!.rawValue))
             }
             w.backpatchLength2(at: lenPos)
         }
@@ -804,12 +804,16 @@ private struct OmniBufSwiftDecoder: SwiftProtobuf.Decoder {
     mutating func decodeSingularEnumField<E: SwiftProtobuf.Enum>(value: inout E) throws where E.RawValue == Int {
         guard try expectOrSkip(WireType.wireSint) else { return }
         let raw = Int(try reader.readSint32())
-        value = E(rawValue: raw) ?? E()
+        if let decoded = E(rawValue: raw) {
+            value = decoded
+        }
     }
     mutating func decodeSingularEnumField<E: SwiftProtobuf.Enum>(value: inout E?) throws where E.RawValue == Int {
         guard try expectOrSkip(WireType.wireSint) else { return }
         let raw = Int(try reader.readSint32())
-        value = E(rawValue: raw) ?? E()
+        if let decoded = E(rawValue: raw) {
+            value = decoded
+        }
     }
 
     mutating func decodeSingularMessageField<M: SwiftProtobuf.Message>(value: inout M?) throws {
@@ -977,7 +981,9 @@ private struct OmniBufSwiftDecoder: SwiftProtobuf.Decoder {
             try Self.safeReserve(&value, additional: cnt)
             for _ in 0..<cnt {
                 let raw = Int(try er.readSint32())
-                value.append(E(rawValue: raw) ?? E())
+                if let decoded = E(rawValue: raw) {
+                    value.append(decoded)
+                }
             }
         }
     }
@@ -1057,7 +1063,9 @@ private struct OmniBufSwiftDecoder: SwiftProtobuf.Decoder {
         for _ in 0..<count {
             let k = try readMapScalar(KeyType.self, from: &mr, budget: &budget)
             let raw = Int(try mr.readSint32())
-            value[k] = ValueType(rawValue: raw) ?? ValueType()
+            if let decoded = ValueType(rawValue: raw) {
+                value[k] = decoded
+            }
         }
         guard mr.isAtEnd else {
             throw OmniBufError.parse("WireMap trailing bytes")
