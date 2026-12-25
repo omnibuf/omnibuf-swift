@@ -45,7 +45,7 @@ conformance:
     elif command -v conformance-runner >/dev/null 2>&1; then
         RUNNER="conformance-runner"
     elif command -v go >/dev/null 2>&1; then
-        exec go run github.com/omnibuf/omnibuf-go/cmd/conformance-runner@v0.2.11 ./.build/release/conformance-swift
+        exec go run github.com/omnibuf/omnibuf-go/cmd/conformance-runner@v0.2.17 ./.build/release/conformance-swift
     else
         echo "conformance-runner binary not found; set CONFORMANCE_RUNNER or install conformance-runner" >&2
         exit 1

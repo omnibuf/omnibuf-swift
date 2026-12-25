@@ -142,6 +142,13 @@ public struct OmniBufWriter: ~Copyable {
 
     @inlinable
     @inline(__always)
+    internal static func writeUnaligned<T>(_ value: T, to dst: UnsafeMutablePointer<UInt8>) {
+        var v = value
+        Swift.withUnsafeBytes(of: &v) { raw in
+            UnsafeMutableRawPointer(dst).copyMemory(from: raw.baseAddress!, byteCount: MemoryLayout<T>.size)
+        }
+    }
+
     public mutating func appendVarint(_ v: UInt64) {
         ensureCapacity(9)
         let p = ptr.advanced(by: count)
@@ -150,16 +157,16 @@ public struct OmniBufWriter: ~Copyable {
             count &+= 1
         } else if v <= 0x3FFF {
             let enc = UInt16(truncatingIfNeeded: (v &<< 2) | 2).littleEndian
-            UnsafeMutableRawPointer(p).storeBytes(of: enc, as: UInt16.self)
+            Self.writeUnaligned(enc, to: p)
             count &+= 2
         } else if v <= 0x1FFF_FFFF {
             let enc = UInt32(truncatingIfNeeded: (v &<< 3) | 4).littleEndian
-            UnsafeMutableRawPointer(p).storeBytes(of: enc, as: UInt32.self)
+            Self.writeUnaligned(enc, to: p)
             count &+= 4
         } else {
             p[0] = 0
             let enc = v.littleEndian
-            UnsafeMutableRawPointer(p.advanced(by: 1)).storeBytes(of: enc, as: UInt64.self)
+            Self.writeUnaligned(enc, to: p.advanced(by: 1))
             count &+= 9
         }
     }
@@ -196,7 +203,7 @@ public struct OmniBufWriter: ~Copyable {
     @inline(__always)
     public mutating func appendFixed32(_ v: UInt32) {
         ensureCapacity(4)
-        UnsafeMutableRawPointer(ptr.advanced(by: count)).storeBytes(of: v.littleEndian, as: UInt32.self)
+        Self.writeUnaligned(v.littleEndian, to: ptr.advanced(by: count))
         count &+= 4
     }
 
@@ -204,7 +211,7 @@ public struct OmniBufWriter: ~Copyable {
     @inline(__always)
     public mutating func appendFixed64(_ v: UInt64) {
         ensureCapacity(8)
-        UnsafeMutableRawPointer(ptr.advanced(by: count)).storeBytes(of: v.littleEndian, as: UInt64.self)
+        Self.writeUnaligned(v.littleEndian, to: ptr.advanced(by: count))
         count &+= 8
     }
 
@@ -288,7 +295,7 @@ public struct OmniBufWriter: ~Copyable {
         let bodyLen = count &- lenPos &- 2
         if bodyLen <= 0x3FFF {
             let enc = UInt16(truncatingIfNeeded: (UInt32(bodyLen) &<< 2) | 2).littleEndian
-            UnsafeMutableRawPointer(ptr.advanced(by: lenPos)).storeBytes(of: enc, as: UInt16.self)
+            Self.writeUnaligned(enc, to: ptr.advanced(by: lenPos))
         } else {
             backpatchLength2Slow(at: lenPos, bodyLen: bodyLen)
         }
@@ -303,7 +310,7 @@ public struct OmniBufWriter: ~Copyable {
             let bodyDst = ptr.advanced(by: lenPos &+ 4)
             UnsafeMutableRawPointer(bodyDst).copyMemory(from: UnsafeRawPointer(bodySrc), byteCount: bodyLen)
             let enc = UInt32(truncatingIfNeeded: (UInt64(bodyLen) &<< 3) | 4).littleEndian
-            UnsafeMutableRawPointer(ptr.advanced(by: lenPos)).storeBytes(of: enc, as: UInt32.self)
+            Self.writeUnaligned(enc, to: ptr.advanced(by: lenPos))
             count &+= 2
         } else {
             ensureCapacity(7)
@@ -312,7 +319,7 @@ public struct OmniBufWriter: ~Copyable {
             UnsafeMutableRawPointer(bodyDst).copyMemory(from: UnsafeRawPointer(bodySrc), byteCount: bodyLen)
             ptr[lenPos] = 0
             let enc = UInt64(bodyLen).littleEndian
-            UnsafeMutableRawPointer(ptr.advanced(by: lenPos &+ 1)).storeBytes(of: enc, as: UInt64.self)
+            Self.writeUnaligned(enc, to: ptr.advanced(by: lenPos &+ 1))
             count &+= 7
         }
     }
@@ -333,7 +340,7 @@ public struct OmniBufWriter: ~Copyable {
         let bodyLen = count &- lenPos &- 4
         if bodyLen <= 0x1FFF_FFFF {
             let enc = UInt32(truncatingIfNeeded: (UInt64(bodyLen) &<< 3) | 4).littleEndian
-            UnsafeMutableRawPointer(ptr.advanced(by: lenPos)).storeBytes(of: enc, as: UInt32.self)
+            Self.writeUnaligned(enc, to: ptr.advanced(by: lenPos))
         } else {
             ensureCapacity(5)
             let bodySrc = ptr.advanced(by: lenPos &+ 4)
@@ -341,7 +348,7 @@ public struct OmniBufWriter: ~Copyable {
             UnsafeMutableRawPointer(bodyDst).copyMemory(from: UnsafeRawPointer(bodySrc), byteCount: bodyLen)
             ptr[lenPos] = 0
             let enc = UInt64(bodyLen).littleEndian
-            UnsafeMutableRawPointer(ptr.advanced(by: lenPos &+ 1)).storeBytes(of: enc, as: UInt64.self)
+            Self.writeUnaligned(enc, to: ptr.advanced(by: lenPos &+ 1))
             count &+= 5
         }
     }

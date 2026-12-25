@@ -19,7 +19,7 @@ public struct SchemaMeta: Equatable, Sendable {
     public func appendField0(to writer: inout OmniBufWriter) {
         writer.appendByte(WireType.field0TagByte)
         let lenPos = writer.reserveLength2()
-        appendBody(to: &writer)
+        appendBody(to: &writer, depth: 1)
         writer.backpatchLength2(at: lenPos)
     }
 
@@ -30,34 +30,36 @@ public struct SchemaMeta: Equatable, Sendable {
         return writer.toBytes()
     }
 
-    private func appendBody(to writer: inout OmniBufWriter) {
+    private func appendBody(to writer: inout OmniBufWriter, depth: Int) {
         // Field #1: type_name (WireString = 10 -> Tag 0x35)
         if !typeName.isEmpty {
             writer.appendByte(0x35)
             writer.appendStringValue(typeName)
         }
         // Field #2: fields map<uint32, string> (WireMap = 14 -> Tag 0x5D)
-        if !fields.isEmpty {
+        let validFieldKeys = fields.keys.filter { $0 >= 1 && UInt64($0) <= WireType.maxFieldNumber }.sorted()
+        if !validFieldKeys.isEmpty && depth + 1 <= WireType.maxNestingDepth {
             writer.appendByte(0x5D)
             let lenPos = writer.reserveLength2()
             writer.appendTwoBytes(WireType.wireUint, WireType.wireString)
-            writer.appendVarint(UInt64(fields.count))
-            for key in fields.keys.sorted() {
+            writer.appendVarint(UInt64(validFieldKeys.count))
+            for key in validFieldKeys {
                 writer.appendVarint(UInt64(key))
                 writer.appendStringValue(fields[key]!)
             }
             writer.backpatchLength2(at: lenPos)
         }
         // Field #3: children map<uint32, SchemaMeta> (WireMap = 14 -> Tag 0x7D)
-        if !children.isEmpty {
+        let validChildKeys = children.keys.filter { $0 >= 1 && UInt64($0) <= WireType.maxFieldNumber }.sorted()
+        if !validChildKeys.isEmpty && depth + 2 <= WireType.maxNestingDepth {
             writer.appendByte(0x7D)
             let lenPos = writer.reserveLength2()
             writer.appendTwoBytes(WireType.wireUint, WireType.wireSubMsg)
-            writer.appendVarint(UInt64(children.count))
-            for key in children.keys.sorted() {
+            writer.appendVarint(UInt64(validChildKeys.count))
+            for key in validChildKeys {
                 writer.appendVarint(UInt64(key))
                 let childLenPos = writer.reserveLength2()
-                children[key]!.appendBody(to: &writer)
+                children[key]!.appendBody(to: &writer, depth: depth + 2)
                 writer.backpatchLength2(at: childLenPos)
             }
             writer.backpatchLength2(at: lenPos)
@@ -248,6 +250,7 @@ public struct SchemaMeta: Equatable, Sendable {
                 try budget.addElements(count)
                 try budget.addAlloc(count: count, elementBytes: childEntryOverhead)
                 var mr = mapReader
+                var mapChildren: [UInt32: SchemaMeta] = [:]
                 for _ in 0..<count {
                     let k64 = try mr.readVarint()
                     guard k64 > 0 && k64 <= WireType.maxFieldNumber else {
@@ -256,10 +259,20 @@ public struct SchemaMeta: Equatable, Sendable {
                     let childSlice = try mr.readLenSlice()
                     let child = try decodeSlice(childSlice, depth: depth &+ 2, budget: &budget)
                     let key = UInt32(k64)
-                    meta.children[key] = child
+                    // Duplicate keys within a single WireMap replace outright (Spec §6.6).
+                    mapChildren[key] = child
                 }
                 guard mr.isAtEnd else {
                     throw OmniBufError.parse("SchemaMeta children map trailing bytes")
+                }
+                // Separate Field #3 (children) occurrences merge recursively (Spec §8.2).
+                for (key, child) in mapChildren {
+                    if var existing = meta.children[key] {
+                        existing.merge(from: child)
+                        meta.children[key] = existing
+                    } else {
+                        meta.children[key] = child
+                    }
                 }
             case 0:
                 throw OmniBufError.parse("invalid Field #0 inside SchemaMeta")

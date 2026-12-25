@@ -16,8 +16,9 @@ public enum OpaqueWire {
             guard let (fnum, wt) = try? r.readTag() else { return nil }
             let valStart = r.position
             if fnum == 0 {
-                guard wt == WireType.wireSubMsg else { return nil }
-                guard (try? r.skipValue(wireType: wt)) != nil else { return nil }
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return nil }
                 continue
             }
             guard (try? r.skipValue(wireType: wt)) != nil else { return nil }
@@ -169,6 +170,12 @@ public enum OpaqueWire {
         var count = 0
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return nil }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return nil }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireSubMsg {
                 guard let len = try? r.readVarint(), len <= UInt64(r.remaining) else { return nil }
                 let s = r.position
@@ -196,8 +203,15 @@ public enum OpaqueWire {
         var out: [UInt8] = []
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return [] }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return [] }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireSubMsg {
-                guard let slice = try? r.readLenSlice() else { return [] }
+                guard let slice = try? r.readLenSlice(),
+                      (try? OmniBufReader.validateMessage(slice, depth: 1)) != nil else { return [] }
                 if !slice.isEmpty {
                     out.append(contentsOf: slice)
                 }
@@ -220,8 +234,9 @@ public enum OpaqueWire {
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return nil }
             if fnum == 0 {
-                guard wt == WireType.wireSubMsg else { return nil }
-                guard (try? r.skipValue(wireType: wt)) != nil else { return nil }
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return nil }
                 continue
             }
             guard (try? r.skipValue(wireType: wt)) != nil else { return nil }
@@ -291,8 +306,15 @@ public enum OpaqueWire {
         var out: [UInt8] = []
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return [] }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return [] }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireSubMsg {
-                guard let slice = try? r.readLenSlice() else { return [] }
+                guard let slice = try? r.readLenSlice(),
+                      (try? OmniBufReader.validateMessage(slice, depth: 1)) != nil else { return [] }
                 if !slice.isEmpty {
                     out.append(contentsOf: slice)
                 }
@@ -321,10 +343,22 @@ public enum OpaqueWire {
         var total = 0
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return 0 }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return 0 }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireArray {
+                let valueStart = r.position
                 guard let body = try? r.readLenSlice(minLen: 2),
                       let (elemWT, cnt, _) = try? OmniBufReader.parseArrayBody(body),
                       elemWT == expectedElemType else {
+                    return 0
+                }
+                var vr = OmniBufReader(raw)
+                vr.position = valueStart
+                guard (try? vr.validateValue(wireType: wt, inCollection: false, depth: 0)) != nil else {
                     return 0
                 }
                 total &+= cnt
@@ -345,6 +379,12 @@ public enum OpaqueWire {
         var result: UInt64? = nil
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return nil }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return nil }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireMap {
                 guard let body = try? r.readLenSlice(minLen: 3),
                       let (keyWT, valWT, cnt, mapReader) = try? OmniBufReader.parseMapBody(body),
@@ -361,6 +401,7 @@ public enum OpaqueWire {
                         result = v
                     }
                 }
+                guard mr.isAtEnd else { return nil }
             } else {
                 guard (try? r.skipValue(wireType: wt)) != nil else { return nil }
             }
@@ -422,7 +463,7 @@ public enum OpaqueWire {
                 let fieldEnd = r.position
                 validEnd = fieldEnd
 
-                if fnum > 0 && fnum < 64 {
+                if fnum > 0 && fnum < 64 && fnum <= maxField {
                     let bit: UInt64 = 1 &<< UInt64(fnum)
                     if (userMask & bit) != 0 {
                         if cleanStart < fieldStart, let b = base {
@@ -436,7 +477,7 @@ public enum OpaqueWire {
                     } else {
                         emitted |= bit
                     }
-                } else if fnum >= 64 && dirtyHigh.contains(fnum) {
+                } else if fnum >= 64 && fnum <= maxField && dirtyHigh.contains(fnum) {
                     if cleanStart < fieldStart, let b = base {
                         writer.appendRaw(b.advanced(by: cleanStart), count: fieldStart &- cleanStart)
                     }
@@ -518,7 +559,7 @@ public enum OpaqueWire {
                 }
                 let fieldEnd = r.position
 
-                if fnum > 0 && fnum < 64 {
+                if fnum > 0 && fnum < 64 && fnum <= maxField {
                     let bit: UInt64 = 1 &<< UInt64(fnum)
                     if (userMask & bit) != 0 {
                         if cleanStart < fieldStart, let b = base {
@@ -532,7 +573,7 @@ public enum OpaqueWire {
                     } else {
                         emitted |= bit
                     }
-                } else if fnum >= 64 && dirtyHigh.contains(fnum) {
+                } else if fnum >= 64 && fnum <= maxField && dirtyHigh.contains(fnum) {
                     if cleanStart < fieldStart, let b = base {
                         writer.appendRaw(b.advanced(by: cleanStart), count: fieldStart &- cleanStart)
                     }

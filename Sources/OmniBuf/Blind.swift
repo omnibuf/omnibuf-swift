@@ -514,6 +514,38 @@ private func formatCanonicalFloat(_ value: Double, isFloat32: Bool) -> String {
         return value.sign == .minus ? "-0" : "0"
     }
     var s = isFloat32 ? String(Float(value)) : String(value)
+    let absVal = abs(value)
+    if absVal >= 1e-6 && absVal < 1e21, let eIdx = s.firstIndex(where: { $0 == "e" || $0 == "E" }) {
+        let isNeg = s.hasPrefix("-")
+        let mantStart = isNeg ? s.index(after: s.startIndex) : s.startIndex
+        let mant = s[mantStart..<eIdx]
+        let exp = Int(s[s.index(after: eIdx)...]) ?? 0
+        var digits = ""
+        var intDigits = 0
+        if let dotIdx = mant.firstIndex(of: ".") {
+            digits.append(contentsOf: mant[..<dotIdx])
+            digits.append(contentsOf: mant[mant.index(after: dotIdx)...])
+            intDigits = mant.distance(from: mant.startIndex, to: dotIdx) + exp
+        } else {
+            digits.append(contentsOf: mant)
+            intDigits = mant.count + exp
+        }
+        var out = isNeg ? "-" : ""
+        if intDigits <= 0 {
+            out.append("0.")
+            out.append(String(repeating: "0", count: -intDigits))
+            out.append(digits)
+        } else if intDigits >= digits.count {
+            out.append(digits)
+            out.append(String(repeating: "0", count: intDigits - digits.count))
+        } else {
+            let split = digits.index(digits.startIndex, offsetBy: intDigits)
+            out.append(contentsOf: digits[..<split])
+            out.append(".")
+            out.append(contentsOf: digits[split...])
+        }
+        return out
+    }
     if s.hasSuffix(".0") {
         s.removeLast(2)
     }
