@@ -141,4 +141,33 @@ struct GRPCIntegrationTests {
             _ = try limited.deserialize(wire)
         }
     }
+
+    @Test("gRPC Data deserializer rejects oversized Data before buffer copy or decoding")
+    func testDeserializeDataEnforcesMaxMessageBytesBeforeCopy() throws {
+        let ser = OmniBufGRPCSerializer<GRPCPingRequest>.compact
+        let validMsg = GRPCPingRequest(node: "ok", seq: 1, ok: false)
+        let validData = try ser.serializeData(validMsg)
+
+        // Exact maxMessageBytes boundary succeeds.
+        let exactDeser = OmniBufGRPCDeserializer<GRPCPingRequest>(
+            decodeOptions: DecodeOptions(maxMessageBytes: validData.count)
+        )
+        #expect(try exactDeser.deserializeData(validData) == validMsg)
+
+        // Oversized Data with invalid wire bytes throws allocationLimitExceeded before decoding.
+        let corruptOversized = Data(repeating: 0xFF, count: validData.count + 1)
+        do {
+            _ = try exactDeser.deserializeData(corruptOversized)
+            Issue.record("expected allocationLimitExceeded for Data exceeding maxMessageBytes")
+        } catch OmniBufError.allocationLimitExceeded {}
+
+        // Zero byte cap rejects any non-empty Data immediately.
+        let zeroDeser = OmniBufGRPCDeserializer<GRPCPingRequest>(
+            decodeOptions: DecodeOptions(maxMessageBytes: 0)
+        )
+        do {
+            _ = try zeroDeser.deserializeData(Data([0xFF]))
+            Issue.record("expected allocationLimitExceeded for maxMessageBytes == 0")
+        } catch OmniBufError.allocationLimitExceeded {}
+    }
 }

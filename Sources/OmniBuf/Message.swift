@@ -6,6 +6,9 @@ public protocol OmniBufMessage: Sendable {
     /// Encodes the message body (without Field #0) into `writer`.
     func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws
 
+    /// Encodes the message body (without Field #0) into `writer` at nesting `depth`.
+    func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws
+
     /// Decodes from `data` in merge mode (leaves omitted fields intact, appends arrays, merges submessages/maps).
     mutating func mergeOmniBuf(
         from data: UnsafeBufferPointer<UInt8>,
@@ -21,6 +24,18 @@ public protocol OmniBufMessage: Sendable {
 }
 
 extension OmniBufMessage {
+    @inlinable
+    public func encodeOmniBufBody(
+        into writer: inout OmniBufWriter,
+        options: EncodeOptions,
+        depth: Int
+    ) throws {
+        guard depth <= WireType.maxNestingDepth else {
+            throw OmniBufError.depthLimitExceeded(depth)
+        }
+        try encodeOmniBufBody(into: &writer, options: options)
+    }
+
     public func buildInstanceSchemaMeta(depth: Int, maxDepth: Int) -> SchemaMeta {
         Self.omniBufSchemaMeta
     }
@@ -32,7 +47,7 @@ extension OmniBufMessage {
         if options.selfDescribing {
             buildInstanceSchemaMeta(depth: 1, maxDepth: WireType.maxNestingDepth).appendField0(to: &writer)
         }
-        try encodeOmniBufBody(into: &writer, options: options)
+        try encodeOmniBufBody(into: &writer, options: options, depth: 0)
         return writer.toBytes()
     }
 
@@ -154,6 +169,7 @@ public struct OmniBufFieldCodec<Root: Sendable>: Sendable {
     public let childMeta: (@Sendable (Set<String>) -> SchemaMeta)?
     public let instanceChildMeta: (@Sendable (Root, Int, Int) -> SchemaMeta?)?
     public let encode: @Sendable (Root, inout OmniBufWriter, EncodeOptions) throws -> Void
+    public let encodeAtDepth: @Sendable (Root, inout OmniBufWriter, EncodeOptions, Int) throws -> Void
     public let decode: @Sendable (inout Root, inout OmniBufReader, UInt8, Int, inout DecodeBudget) throws -> Void
 
     public init(
@@ -169,6 +185,31 @@ public struct OmniBufFieldCodec<Root: Sendable>: Sendable {
         self.childMeta = childMeta
         self.instanceChildMeta = instanceChildMeta
         self.encode = encode
+        self.encodeAtDepth = { root, w, opts, depth in
+            guard depth <= WireType.maxNestingDepth else {
+                throw OmniBufError.depthLimitExceeded(depth)
+            }
+            try encode(root, &w, opts)
+        }
+        self.decode = decode
+    }
+
+    public init(
+        fieldNumber: UInt32,
+        name: String,
+        childMeta: (@Sendable (Set<String>) -> SchemaMeta)? = nil,
+        instanceChildMeta: (@Sendable (Root, Int, Int) -> SchemaMeta?)? = nil,
+        encodeAtDepth: @escaping @Sendable (Root, inout OmniBufWriter, EncodeOptions, Int) throws -> Void,
+        decode: @escaping @Sendable (inout Root, inout OmniBufReader, UInt8, Int, inout DecodeBudget) throws -> Void
+    ) {
+        self.fieldNumber = fieldNumber
+        self.name = name
+        self.childMeta = childMeta
+        self.instanceChildMeta = instanceChildMeta
+        self.encode = { root, w, opts in
+            try encodeAtDepth(root, &w, opts, 0)
+        }
+        self.encodeAtDepth = encodeAtDepth
         self.decode = decode
     }
 }
@@ -182,7 +223,11 @@ public protocol OmniBufStruct: OmniBufMessage {
 
 extension OmniBufStruct {
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
-        try Self.omniBufSchema.encode(self, into: &writer, options: options)
+        try Self.omniBufSchema.encode(self, into: &writer, options: options, depth: 0)
+    }
+
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try Self.omniBufSchema.encode(self, into: &writer, options: options, depth: depth)
     }
 
     public mutating func mergeOmniBuf(
@@ -245,7 +290,7 @@ public final class OmniBufStructSchema<Root: Sendable>: Sendable {
         var children: [UInt32: SchemaMeta] = [:]
         // Each children hop adds +2 to SchemaMeta depth (children map = +1, child SchemaMeta = +2),
         // and the child's fields map needs +1 more, so require depth + 3 <= maxDepth.
-        let canRecurse = (depth &+ 3) <= maxDepth
+        let canRecurse = depth >= 0 && maxDepth >= 3 && depth <= maxDepth - 3
         for f in fields {
             fieldNames[f.fieldNumber] = f.name
             if canRecurse, let instFn = f.instanceChildMeta,
@@ -259,10 +304,14 @@ public final class OmniBufStructSchema<Root: Sendable>: Sendable {
     public func encode(
         _ value: Root,
         into writer: inout OmniBufWriter,
-        options: EncodeOptions
+        options: EncodeOptions,
+        depth: Int = 0
     ) throws {
+        guard depth <= WireType.maxNestingDepth else {
+            throw OmniBufError.depthLimitExceeded(depth)
+        }
         for field in fields {
-            try field.encode(value, &writer, options)
+            try field.encodeAtDepth(value, &writer, options, depth)
         }
     }
 
@@ -613,11 +662,15 @@ public enum Field {
                 guard let child = root[keyPath: kp] else { return nil }
                 return child.buildInstanceSchemaMeta(depth: depth, maxDepth: maxDepth)
             },
-            encode: { root, w, opts in
+            encodeAtDepth: { root, w, opts, depth in
                 guard let child = root[keyPath: kp] else { return }
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(nextDepth)
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireSubMsg)
                 let lenPos = w.reserveLength2()
-                try child.encodeOmniBufBody(into: &w, options: opts)
+                try child.encodeOmniBufBody(into: &w, options: opts, depth: nextDepth)
                 w.backpatchLength2(at: lenPos)
             },
             decode: { root, r, wt, depth, budget in
@@ -653,11 +706,15 @@ public enum Field {
                 guard let box = root[keyPath: kp] else { return nil }
                 return box.value.buildInstanceSchemaMeta(depth: depth, maxDepth: maxDepth)
             },
-            encode: { root, w, opts in
+            encodeAtDepth: { root, w, opts, depth in
                 guard let box = root[keyPath: kp] else { return }
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(nextDepth)
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireSubMsg)
                 let lenPos = w.reserveLength2()
-                try box.value.encodeOmniBufBody(into: &w, options: opts)
+                try box.value.encodeOmniBufBody(into: &w, options: opts, depth: nextDepth)
                 w.backpatchLength2(at: lenPos)
             },
             decode: { root, r, wt, depth, budget in
@@ -683,9 +740,13 @@ public enum Field {
         OmniBufFieldCodec(
             fieldNumber: id,
             name: name,
-            encode: { root, w, _ in
+            encodeAtDepth: { root, w, _, depth in
                 let arr = root[keyPath: kp]
                 guard !arr.isEmpty else { return }
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(nextDepth)
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireArray)
                 let lenPos = w.reserveLength2()
                 w.appendByte(WireType.wireString)
@@ -734,9 +795,13 @@ public enum Field {
         OmniBufFieldCodec(
             fieldNumber: id,
             name: name,
-            encode: { root, w, _ in
+            encodeAtDepth: { root, w, _, depth in
                 let arr = root[keyPath: kp]
                 guard !arr.isEmpty else { return }
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(nextDepth)
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireArray)
                 let lenPos = w.reserveLength2()
                 w.appendByte(WireType.wireUint)
@@ -799,16 +864,26 @@ public enum Field {
                 }
                 return merged
             },
-            encode: { root, w, opts in
+            encodeAtDepth: { root, w, opts, depth in
                 let arr = root[keyPath: kp]
                 if omitEmpty && arr.isEmpty { return }
+                let arrDepth = depth &+ 1
+                guard arrDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(arrDepth)
+                }
+                let elemDepth = arrDepth &+ 1
+                if !arr.isEmpty {
+                    guard elemDepth <= WireType.maxNestingDepth else {
+                        throw OmniBufError.depthLimitExceeded(elemDepth)
+                    }
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireArray)
                 let lenPos = w.reserveLength2()
                 w.appendByte(WireType.wireSubMsg)
                 w.appendVarint(UInt64(arr.count))
                 for item in arr {
                     let elemLenPos = w.reserveLength2()
-                    try item.encodeOmniBufBody(into: &w, options: opts)
+                    try item.encodeOmniBufBody(into: &w, options: opts, depth: elemDepth)
                     w.backpatchLength2(at: elemLenPos)
                 }
                 w.backpatchLength2(at: lenPos)
@@ -858,9 +933,13 @@ public enum Field {
         OmniBufFieldCodec(
             fieldNumber: id,
             name: name,
-            encode: { root, w, opts in
+            encodeAtDepth: { root, w, opts, depth in
                 let map = root[keyPath: kp]
                 if omitEmpty && map.isEmpty { return }
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(nextDepth)
+                }
                 w.appendTag(fieldNumber: id, wireType: WireType.wireMap)
                 let lenPos = w.reserveLength2()
                 w.appendTwoBytes(WireType.wireString, WireType.wireUint)

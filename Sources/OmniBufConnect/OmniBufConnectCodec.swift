@@ -51,6 +51,11 @@ public struct OmniBufConnectCodec: Sendable, Equatable {
 
     /// Deserializes OmniBuf wire `Data` into `Output`.
     public func deserialize<Output: OmniBufMessage>(source: Data) throws -> Output {
-        try Output.decoded(from: [UInt8](source), options: decodeOptions)
+        guard source.count <= decodeOptions.maxMessageBytes else {
+            throw OmniBufError.allocationLimitExceeded(
+                "message length \(source.count) exceeds maxMessageBytes \(decodeOptions.maxMessageBytes)"
+            )
+        }
+        return try Output.decoded(from: [UInt8](source), options: decodeOptions)
     }
 }

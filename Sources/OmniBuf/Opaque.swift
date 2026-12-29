@@ -269,6 +269,12 @@ public enum OpaqueWire {
         var count = 0
         while !r.isAtEnd {
             guard let (fnum, wt) = try? r.readTag() else { return nil }
+            if fnum == 0 {
+                guard wt == WireType.wireSubMsg,
+                      let f0 = try? r.readLenSlice(),
+                      (try? SchemaMeta.validateSlice(f0, depth: 1)) != nil else { return nil }
+                continue
+            }
             if fnum == targetField && wt == WireType.wireSubMsg {
                 guard let len = try? r.readVarint(), len <= UInt64(r.remaining) else { return nil }
                 let s = r.position

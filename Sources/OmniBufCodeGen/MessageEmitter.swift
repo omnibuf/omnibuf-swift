@@ -250,6 +250,11 @@ extension OmniBufCodeGenerator {
         out += "\(indent)        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)\n"
         out += "\(indent)    }\n\n"
 
+        out += "\(indent)    @inlinable\n"
+        out += "\(indent)    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {\n"
+        out += "\(indent)        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)\n"
+        out += "\(indent)    }\n\n"
+
         // Fast single-pass encoder with nesting depth limit (canonical field number order)
         out += "\(indent)    @inlinable\n"
         out += "\(indent)    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool, depth: Int = 0) throws {\n"
@@ -331,6 +336,77 @@ extension OmniBufCodeGenerator {
         }
         out += "\(indent)        return SchemaMeta(typeName: \"\(msg.name)\", fields: fields, children: children)\n"
         out += "\(indent)    }\n"
+
+        if hasReachableMessageCycle(msg) {
+            out += "\n\(indent)    public func buildInstanceSchemaMeta(depth: Int, maxDepth: Int) -> SchemaMeta {\n"
+            out += "\(indent)        \(fields.isEmpty ? "let" : "var") fields: [UInt32: String] = [:]\n"
+            out += "\(indent)        \(hasChildMeta ? "var" : "let") children: [UInt32: SchemaMeta] = [:]\n"
+            for f in fields {
+                out += "\(indent)        fields[\(f.number)] = \"\(f.name)\"\n"
+            }
+            if hasChildMeta {
+                out += "\(indent)        let canRecurse = depth >= 0 && maxDepth >= 3 && depth <= maxDepth - 3\n"
+                out += "\(indent)        if canRecurse {\n"
+                out += "\(indent)            let childDepth = depth &+ 2\n"
+                for f in regularFields {
+                    let prop = camelCase(f.name)
+                    if f.isMap {
+                        let vField = f.messageType!.fields[1]
+                        if isMessageField(vField) {
+                            out += "\(indent)            if !self.\(prop).isEmpty {\n"
+                            out += "\(indent)                var iter = self.\(prop).values.makeIterator()\n"
+                            out += "\(indent)                if var merged = iter.next()?.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth) {\n"
+                            out += "\(indent)                    while let item = iter.next() {\n"
+                            out += "\(indent)                        merged.merge(from: item.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth))\n"
+                            out += "\(indent)                    }\n"
+                            out += "\(indent)                    children[\(f.number)] = merged\n"
+                            out += "\(indent)                }\n"
+                            out += "\(indent)            }\n"
+                        }
+                    } else if f.isRepeated && isMessageField(f) {
+                        out += "\(indent)            if !self.\(prop).isEmpty {\n"
+                        out += "\(indent)                var merged = self.\(prop)[0].buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth)\n"
+                        out += "\(indent)                for item in self.\(prop).dropFirst() {\n"
+                        out += "\(indent)                    merged.merge(from: item.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth))\n"
+                        out += "\(indent)                }\n"
+                        out += "\(indent)                children[\(f.number)] = merged\n"
+                        out += "\(indent)            }\n"
+                    } else if isMessageField(f) {
+                        if isCyclicSingularField(f, in: msg) {
+                            out += "\(indent)            if let box = self.\(prop) {\n"
+                            out += "\(indent)                children[\(f.number)] = box.value.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth)\n"
+                            out += "\(indent)            }\n"
+                        } else {
+                            out += "\(indent)            if let sub = self.\(prop) {\n"
+                            out += "\(indent)                children[\(f.number)] = sub.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth)\n"
+                            out += "\(indent)            }\n"
+                        }
+                    }
+                }
+                for oneof in realOneofs {
+                    let msgBranches = oneof.fields.filter { isMessageField($0) }.sorted { $0.number < $1.number }
+                    if !msgBranches.isEmpty {
+                        out += "\(indent)            switch self.\(camelCase(oneof.name)) {\n"
+                        for bf in msgBranches {
+                            let c = camelCase(bf.name)
+                            if isCyclicSingularField(bf, in: msg) {
+                                out += "\(indent)            case .\(c)(let box):\n"
+                                out += "\(indent)                children[\(bf.number)] = box.value.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth)\n"
+                            } else {
+                                out += "\(indent)            case .\(c)(let sub):\n"
+                                out += "\(indent)                children[\(bf.number)] = sub.buildInstanceSchemaMeta(depth: childDepth, maxDepth: maxDepth)\n"
+                            }
+                        }
+                        out += "\(indent)            default:\n"
+                        out += "\(indent)                break\n"
+                        out += "\(indent)            }\n"
+                    }
+                }
+                out += "\(indent)        }\n"
+            }
+            out += "\(indent)        return SchemaMeta(typeName: \"\(msg.name)\", fields: fields, children: children)\n"
+            out += "\(indent)    }\n"
+        }
         out += "\(indent)}\n\n"
 
         // Lazy Opaque View & Wire Splicer

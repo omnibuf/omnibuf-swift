@@ -256,7 +256,7 @@ func runBenchmarks() throws {
     let jsonEncoder = JSONEncoder()
     let jsonDecoder = JSONDecoder()
 
-    let omnibufBytes = genMsg.marshalOmniBuf()
+    let omnibufBytes = try genMsg.marshalOmniBuf()
     let structBytes = try structMsg.encodeOmniBuf()
     let pbData = try pbMsg.serializedData()
     let jsonData = try jsonEncoder.encode(structMsg)
@@ -283,7 +283,7 @@ func runBenchmarks() throws {
     var genShift = genMsg
     genShift.location?.datacenter = shiftDC
     genShift.neighbors[0].router = shiftRtr
-    let genShiftBytes = genShift.marshalOmniBuf()
+    let genShiftBytes = try genShift.marshalOmniBuf()
 
     var structShift = structMsg
     structShift.location?.datacenter = shiftDC
@@ -300,7 +300,7 @@ func runBenchmarks() throws {
     // Category 6: Embedded Message Growth (32 neighbors trailing location -> >16 KiB growth)
     var routingGen = genMsg
     routingGen.neighbors = (0..<8).flatMap { _ in genMsg.neighbors }
-    let routingOmniBuf = routingGen.marshalOmniBuf()
+    let routingOmniBuf = try routingGen.marshalOmniBuf()
 
     var routingPB = pbMsg
     routingPB.neighbors = (0..<8).flatMap { _ in pbMsg.neighbors }
@@ -335,7 +335,7 @@ func runBenchmarks() throws {
     // 1. Full Message Encode Speed
     let encodeResults = [
         measure(name: "OmniBuf (Generated)", wireBytes: omnibufBytes.count, highlight: true, baseline: true) {
-            blackBox(genMsg.marshalOmniBuf())
+            blackBox(try! genMsg.marshalOmniBuf())
         },
         measure(name: "OmniBuf (Struct Schema)", wireBytes: structBytes.count, highlight: true) {
             blackBox(try! structMsg.encodeOmniBuf())
@@ -412,7 +412,7 @@ func runBenchmarks() throws {
     // 5. Large Embedded Message Encode
     let encodeShiftResults = [
         measure(name: "OmniBuf (Generated)", wireBytes: genShiftBytes.count, highlight: true, baseline: true) {
-            blackBox(genShift.marshalOmniBuf())
+            blackBox(try! genShift.marshalOmniBuf())
         },
         measure(name: "OmniBuf (Struct Schema)", wireBytes: structShiftBytes.count, highlight: true) {
             blackBox(try! structShift.encodeOmniBuf())

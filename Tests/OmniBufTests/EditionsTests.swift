@@ -422,7 +422,7 @@ private struct ToolFailure: Error, CustomStringConvertible {
     let description: String
 }
 
-private enum EditionsTestHarness {
+internal enum EditionsTestHarness {
     static let repoRoot: URL = {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

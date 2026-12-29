@@ -56,6 +56,38 @@ extension OmniBufCodeGenerator {
         return false
     }
 
+    /// Returns true if `msg` or any message type reachable from `msg` through singular, repeated,
+    /// map-value, or oneof message fields participates in a cycle.
+    func hasReachableMessageCycle(_ msg: Descriptor) -> Bool {
+        var state: [String: UInt8] = [:]
+
+        func dfs(_ cur: Descriptor) -> Bool {
+            let key = cur.fullName
+            if let s = state[key] {
+                return s == 1
+            }
+            state[key] = 1
+            for f in cur.fields {
+                let target: Descriptor?
+                if f.isMap {
+                    let vField = f.messageType!.fields[1]
+                    target = isMessageField(vField) ? vField.messageType : nil
+                } else if isMessageField(f) {
+                    target = f.messageType
+                } else {
+                    target = nil
+                }
+                if let next = target, dfs(next) {
+                    return true
+                }
+            }
+            state[key] = 2
+            return false
+        }
+
+        return dfs(msg)
+    }
+
     func camelCaseRaw(_ snake: String) -> String {
         let leadingUnderscores = snake.prefix(while: { $0 == "_" })
         let parts = snake.split(separator: "_")

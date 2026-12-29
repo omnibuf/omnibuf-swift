@@ -74,6 +74,11 @@ public struct OmniBufGRPCDeserializer<Message: OmniBufMessage>: Sendable, Equata
 
     /// Deserializes OmniBuf wire `Data` into `Message`.
     public func deserializeData(_ data: Data) throws -> Message {
-        try deserialize([UInt8](data))
+        guard data.count <= decodeOptions.maxMessageBytes else {
+            throw OmniBufError.allocationLimitExceeded(
+                "message length \(data.count) exceeds maxMessageBytes \(decodeOptions.maxMessageBytes)"
+            )
+        }
+        return try deserialize([UInt8](data))
     }
 }

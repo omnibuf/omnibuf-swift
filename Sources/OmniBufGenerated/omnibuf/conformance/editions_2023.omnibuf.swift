@@ -50,6 +50,26 @@ public struct Editions2023Child: OmniBufMessage, Equatable, Sendable {
     }
 
     @inlinable
+    public var hasId: Bool {
+        self.id != nil
+    }
+
+    @inlinable
+    public func getId() -> Int32 {
+        self.id ?? 0
+    }
+
+    @inlinable
+    public var hasNote: Bool {
+        self.note != nil
+    }
+
+    @inlinable
+    public func getNote() -> String {
+        self.note ?? ""
+    }
+
+    @inlinable
     public var estimatedOmniBufSize: Int {
         estimatedOmniBufSize(depth: 0)
     }
@@ -71,6 +91,11 @@ public struct Editions2023Child: OmniBufMessage, Equatable, Sendable {
     @inlinable
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
         try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)
+    }
+
+    @inlinable
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)
     }
 
     @inlinable
@@ -173,6 +198,10 @@ public struct OpaqueEditions2023Child: Sendable {
         return withSlice { OpaqueWire.readSint32(in: $0, fieldNumber: 1) }
     }
     @inlinable
+    public func getIdOrDefault() -> Int32 {
+        getId() ?? 0
+    }
+    @inlinable
     public mutating func setId(_ value: Int32?) {
         dirty_id = value
         dirtyMask |= (1 &<< 1)
@@ -182,6 +211,10 @@ public struct OpaqueEditions2023Child: Sendable {
         if (dirtyMask & (1 &<< 2)) != 0 { return dirty_note }
         guard withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: 2, expectedWireType: WireType.wireString) }) != nil else { return nil }
         return withSlice { OpaqueWire.readString(in: $0, fieldNumber: 2) }
+    }
+    @inlinable
+    public func getNoteOrDefault() -> String {
+        getNote() ?? ""
     }
     @inlinable
     public mutating func setNote(_ value: String?) {
@@ -292,6 +325,84 @@ public struct TestEditions2023: OmniBufMessage, Equatable, Sendable {
     }
 
     @inlinable
+    public var hasExplicitInt: Bool {
+        self.explicitInt != nil
+    }
+
+    @inlinable
+    public func getExplicitInt() -> Int32 {
+        self.explicitInt ?? 0
+    }
+
+    @inlinable
+    public var hasExplicitBool: Bool {
+        self.explicitBool != nil
+    }
+
+    @inlinable
+    public func getExplicitBool() -> Bool {
+        self.explicitBool ?? false
+    }
+
+    @inlinable
+    public var hasExplicitString: Bool {
+        self.explicitString != nil
+    }
+
+    @inlinable
+    public func getExplicitString() -> String {
+        self.explicitString ?? ""
+    }
+
+    @inlinable
+    public var hasExplicitBytes: Bool {
+        self.explicitBytes != nil
+    }
+
+    @inlinable
+    public func getExplicitBytes() -> [UInt8] {
+        self.explicitBytes ?? []
+    }
+
+    @inlinable
+    public var hasExplicitDouble: Bool {
+        self.explicitDouble != nil
+    }
+
+    @inlinable
+    public func getExplicitDouble() -> Double {
+        self.explicitDouble ?? 0.0
+    }
+
+    @inlinable
+    public var hasStatus: Bool {
+        self.status != nil
+    }
+
+    @inlinable
+    public func getStatus() -> Editions2023Status {
+        self.status ?? Editions2023Status.editions2023StatusUnspecified
+    }
+
+    @inlinable
+    public func getChoiceInt() -> Int32 {
+        if case .choiceInt(let v) = self.choice { return v }
+        return 0
+    }
+
+    @inlinable
+    public func getChoiceText() -> String {
+        if case .choiceText(let v) = self.choice { return v }
+        return ""
+    }
+
+    @inlinable
+    public func getChoiceFlag() -> Bool {
+        if case .choiceFlag(let v) = self.choice { return v }
+        return false
+    }
+
+    @inlinable
     public var estimatedOmniBufSize: Int {
         estimatedOmniBufSize(depth: 0)
     }
@@ -324,6 +435,11 @@ public struct TestEditions2023: OmniBufMessage, Equatable, Sendable {
     @inlinable
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
         try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)
+    }
+
+    @inlinable
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)
     }
 
     @inlinable
@@ -725,6 +841,10 @@ public struct OpaqueTestEditions2023: Sendable {
         return withSlice { OpaqueWire.readSint32(in: $0, fieldNumber: 1) }
     }
     @inlinable
+    public func getExplicitIntOrDefault() -> Int32 {
+        getExplicitInt() ?? 0
+    }
+    @inlinable
     public mutating func setExplicitInt(_ value: Int32?) {
         dirty_explicit_int = value
         dirtyMask |= (1 &<< 1)
@@ -734,6 +854,10 @@ public struct OpaqueTestEditions2023: Sendable {
         if (dirtyMask & (1 &<< 2)) != 0 { return dirty_explicit_bool }
         guard let loc = withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: 2, expectedWireType: WireType.wireBoolFalse) }) else { return nil }
         return loc.wireType == WireType.wireBoolTrue
+    }
+    @inlinable
+    public func getExplicitBoolOrDefault() -> Bool {
+        getExplicitBool() ?? false
     }
     @inlinable
     public mutating func setExplicitBool(_ value: Bool?) {
@@ -747,6 +871,10 @@ public struct OpaqueTestEditions2023: Sendable {
         return withSlice { OpaqueWire.readString(in: $0, fieldNumber: 3) }
     }
     @inlinable
+    public func getExplicitStringOrDefault() -> String {
+        getExplicitString() ?? ""
+    }
+    @inlinable
     public mutating func setExplicitString(_ value: String?) {
         dirty_explicit_string = value
         dirtyMask |= (1 &<< 3)
@@ -756,6 +884,10 @@ public struct OpaqueTestEditions2023: Sendable {
         if (dirtyMask & (1 &<< 4)) != 0 { return dirty_explicit_bytes }
         guard withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: 4, expectedWireType: WireType.wireBytes) }) != nil else { return nil }
         return withSlice { OpaqueWire.readBytes(in: $0, fieldNumber: 4) }
+    }
+    @inlinable
+    public func getExplicitBytesOrDefault() -> [UInt8] {
+        getExplicitBytes() ?? []
     }
     @inlinable
     public mutating func setExplicitBytes(_ value: [UInt8]?) {
@@ -769,6 +901,10 @@ public struct OpaqueTestEditions2023: Sendable {
         return withSlice { OpaqueWire.readFloat64(in: $0, fieldNumber: 5) }
     }
     @inlinable
+    public func getExplicitDoubleOrDefault() -> Double {
+        getExplicitDouble() ?? 0.0
+    }
+    @inlinable
     public mutating func setExplicitDouble(_ value: Double?) {
         dirty_explicit_double = value
         dirtyMask |= (1 &<< 5)
@@ -778,6 +914,10 @@ public struct OpaqueTestEditions2023: Sendable {
         if (dirtyMask & (1 &<< 6)) != 0 { return dirty_status }
         guard withSlice({ OpaqueWire.locateLastField(in: $0, fieldNumber: 6, expectedWireType: WireType.wireSint) }) != nil else { return nil }
         return Editions2023Status(rawValue: withSlice { OpaqueWire.readSint32(in: $0, fieldNumber: 6) }) ?? Editions2023Status()
+    }
+    @inlinable
+    public func getStatusOrDefault() -> Editions2023Status {
+        getStatus() ?? Editions2023Status.editions2023StatusUnspecified
     }
     @inlinable
     public mutating func setStatus(_ value: Editions2023Status?) {
@@ -903,6 +1043,10 @@ public struct OpaqueTestEditions2023: Sendable {
         return nil
     }
     @inlinable
+    public func getChoiceIntOrDefault() -> Int32 {
+        getChoiceInt() ?? 0
+    }
+    @inlinable
     public mutating func setChoiceInt(_ value: Int32) {
         setChoice(.choiceInt(value))
     }
@@ -912,6 +1056,10 @@ public struct OpaqueTestEditions2023: Sendable {
         return nil
     }
     @inlinable
+    public func getChoiceTextOrDefault() -> String {
+        getChoiceText() ?? ""
+    }
+    @inlinable
     public mutating func setChoiceText(_ value: String) {
         setChoice(.choiceText(value))
     }
@@ -919,6 +1067,10 @@ public struct OpaqueTestEditions2023: Sendable {
     public func getChoiceFlag() -> Bool? {
         if case .choiceFlag(let v) = getChoice() { return v }
         return nil
+    }
+    @inlinable
+    public func getChoiceFlagOrDefault() -> Bool {
+        getChoiceFlag() ?? false
     }
     @inlinable
     public mutating func setChoiceFlag(_ value: Bool) {

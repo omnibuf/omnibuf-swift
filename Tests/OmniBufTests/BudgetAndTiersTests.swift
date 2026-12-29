@@ -206,4 +206,263 @@ struct BudgetAndTiersTests {
         let decoded = try OmniBufProtobuf.decode(Google_Protobuf_ListValue.self, from: encoded)
         #expect(decoded == list)
     }
+
+    @Test("Tier 3 OmniBufStruct and cross-tier composition enforce encoding nesting depth limit")
+    func testTier3AndCrossTierEncodingDepthLimit() throws {
+        struct DepthNode: OmniBufStruct, Equatable {
+            var id: UInt32 = 0
+            var next: Indirect<DepthNode>? = nil
+            var tags: [String] = []
+            var nums: [UInt32] = []
+            var items: [DepthNode] = []
+            var labels: [String: UInt64] = [:]
+
+            static let omniBufSchema = OmniBufStructSchema<Self>(
+                typeName: "DepthNode",
+                fields: [
+                    Field.uint32(1, "id", \.id),
+                    Field.indirectMessage(2, "next", \.next),
+                    Field.stringArray(3, "tags", \.tags),
+                    Field.uint32Array(4, "nums", \.nums),
+                    Field.messageArray(5, "items", \.items),
+                    Field.mapStringUint64(6, "labels", \.labels),
+                ]
+            )
+        }
+
+        func makeChain(nestingHops: Int, leaf: DepthNode = DepthNode(id: 1)) -> DepthNode {
+            var cur = leaf
+            for i in 0..<nestingHops {
+                cur = DepthNode(id: UInt32(i + 2), next: Indirect(cur))
+            }
+            return cur
+        }
+
+        // 32 nested sub-message hops (leaf at depth 32) succeeds and round-trips.
+        let okChain = makeChain(nestingHops: WireType.maxNestingDepth)
+        let okBytes = try okChain.encodeOmniBuf()
+        #expect(try DepthNode.decoded(from: okBytes) == okChain)
+
+        // 33 nested sub-message hops (leaf at depth 33) fails with depthLimitExceeded.
+        let deepChain = makeChain(nestingHops: WireType.maxNestingDepth + 1)
+        do {
+            _ = try deepChain.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded for 33-hop Tier 3 indirectMessage chain")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        // Scalar arrays and maps at depth 31 (container at depth 32) succeed; at depth 32 (container at depth 33) fail.
+        let okTags = makeChain(nestingHops: WireType.maxNestingDepth - 1, leaf: DepthNode(id: 1, tags: ["a"]))
+        #expect(try DepthNode.decoded(from: try okTags.encodeOmniBuf()) == okTags)
+        let badTags = makeChain(nestingHops: WireType.maxNestingDepth, leaf: DepthNode(id: 1, tags: ["a"]))
+        do {
+            _ = try badTags.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded for stringArray at depth 32")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        let okNums = makeChain(nestingHops: WireType.maxNestingDepth - 1, leaf: DepthNode(id: 1, nums: [7]))
+        #expect(try DepthNode.decoded(from: try okNums.encodeOmniBuf()) == okNums)
+        let badNums = makeChain(nestingHops: WireType.maxNestingDepth, leaf: DepthNode(id: 1, nums: [7]))
+        do {
+            _ = try badNums.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded for uint32Array at depth 32")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        let okMap = makeChain(nestingHops: WireType.maxNestingDepth - 1, leaf: DepthNode(id: 1, labels: ["k": 9]))
+        #expect(try DepthNode.decoded(from: try okMap.encodeOmniBuf()) == okMap)
+        let badMap = makeChain(nestingHops: WireType.maxNestingDepth, leaf: DepthNode(id: 1, labels: ["k": 9]))
+        do {
+            _ = try badMap.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded for mapStringUint64 at depth 32")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        // Non-empty messageArray adds +2 depth (+1 array, +1 element): succeeds at 30 hops, fails at 31 hops.
+        let okMsgArr = makeChain(nestingHops: WireType.maxNestingDepth - 2, leaf: DepthNode(id: 1, items: [DepthNode(id: 99)]))
+        #expect(try DepthNode.decoded(from: try okMsgArr.encodeOmniBuf()) == okMsgArr)
+        let badMsgArr = makeChain(nestingHops: WireType.maxNestingDepth - 1, leaf: DepthNode(id: 1, items: [DepthNode(id: 99)]))
+        do {
+            _ = try badMsgArr.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded for messageArray element at depth 33")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        // Empty omitEmpty=false containers still emit wire tags at depth + 1, so depth 32 must reject.
+        struct AlwaysEmitLeaf: OmniBufStruct, Equatable {
+            var items: [DepthNode] = []
+            var labels: [String: UInt64] = [:]
+
+            static let omniBufSchema = OmniBufStructSchema<Self>(
+                typeName: "AlwaysEmitLeaf",
+                fields: [
+                    Field.messageArray(1, "items", \.items, omitEmpty: false),
+                    Field.mapStringUint64(2, "labels", \.labels, omitEmpty: false),
+                ]
+            )
+        }
+        var leafWriter = OmniBufWriter()
+        try AlwaysEmitLeaf().encodeOmniBufBody(into: &leafWriter, options: .default, depth: WireType.maxNestingDepth - 1)
+        do {
+            var failWriter = OmniBufWriter()
+            try AlwaysEmitLeaf().encodeOmniBufBody(into: &failWriter, options: .default, depth: WireType.maxNestingDepth)
+            Issue.record("expected depthLimitExceeded for omitEmpty=false empty array/map at depth 32")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        // Cross-tier composition: Tier 3 Field.message wrapping a custom OmniBufMessage.
+        // LegacyMessage implements only encodeOmniBufBody(into:options:) to verify backwards-compatible default forwarding.
+        struct LegacyMessage: OmniBufMessage, Equatable {
+            var value: UInt32 = 0
+            static var omniBufSchemaMeta: SchemaMeta { SchemaMeta(typeName: "LegacyMessage", fields: [1: "value"]) }
+            func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
+                if value != 0 {
+                    writer.appendTag(fieldNumber: 1, wireType: WireType.wireUint)
+                    writer.appendVarint(UInt64(value))
+                }
+            }
+            mutating func mergeOmniBuf(from data: UnsafeBufferPointer<UInt8>, depth: Int, budget: inout DecodeBudget) throws {}
+        }
+
+        struct DepthAwareChild: OmniBufMessage, Equatable {
+            var nested: DepthNode? = nil
+            static var omniBufSchemaMeta: SchemaMeta { SchemaMeta(typeName: "DepthAwareChild", fields: [1: "nested"]) }
+            func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
+                try encodeOmniBufBody(into: &writer, options: options, depth: 0)
+            }
+            func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+                guard depth <= WireType.maxNestingDepth else {
+                    throw OmniBufError.depthLimitExceeded(depth)
+                }
+                if let sub = nested {
+                    let nextDepth = depth &+ 1
+                    guard nextDepth <= WireType.maxNestingDepth else {
+                        throw OmniBufError.depthLimitExceeded(nextDepth)
+                    }
+                    writer.appendTag(fieldNumber: 1, wireType: WireType.wireSubMsg)
+                    let lenPos = writer.reserveLength2()
+                    try sub.encodeOmniBufBody(into: &writer, options: options, depth: nextDepth)
+                    writer.backpatchLength2(at: lenPos)
+                }
+            }
+            mutating func mergeOmniBuf(from data: UnsafeBufferPointer<UInt8>, depth: Int, budget: inout DecodeBudget) throws {}
+        }
+
+        struct CrossTierWrapper: OmniBufStruct, Equatable {
+            var child: DepthAwareChild? = nil
+            var legacy: LegacyMessage? = nil
+            static let omniBufSchema = OmniBufStructSchema<Self>(
+                typeName: "CrossTierWrapper",
+                fields: [
+                    Field.message(1, "child", \.child),
+                    Field.message(2, "legacy", \.legacy),
+                ]
+            )
+        }
+
+        // LegacyMessage default forwarding checks depth > maxNestingDepth.
+        var legacyWriter = OmniBufWriter()
+        try LegacyMessage(value: 1).encodeOmniBufBody(into: &legacyWriter, options: .default, depth: WireType.maxNestingDepth)
+        do {
+            var failWriter = OmniBufWriter()
+            try LegacyMessage(value: 1).encodeOmniBufBody(into: &failWriter, options: .default, depth: WireType.maxNestingDepth + 1)
+            Issue.record("expected depthLimitExceeded from default encodeOmniBufBody(into:options:depth:)")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+
+        // CrossTierWrapper (depth 0) -> DepthAwareChild (depth 1) -> DepthNode chain:
+        // 30 hops inside DepthNode puts leaf at depth 1 + 1 + 30 = 32 (allowed); 31 hops puts leaf at depth 33 (rejected).
+        let okCross = CrossTierWrapper(child: DepthAwareChild(nested: makeChain(nestingHops: WireType.maxNestingDepth - 2)))
+        _ = try okCross.encodeOmniBuf()
+
+        let badCross = CrossTierWrapper(child: DepthAwareChild(nested: makeChain(nestingHops: WireType.maxNestingDepth - 1)))
+        do {
+            _ = try badCross.encodeOmniBuf()
+            Issue.record("expected depthLimitExceeded across cross-tier OmniBufMessage composition")
+        } catch OmniBufError.depthLimitExceeded(let depth) {
+            #expect(depth == WireType.maxNestingDepth + 1)
+        }
+    }
+
+    @Test("OpaqueWire.locateOneofSubMsgRange validates Field #0 SchemaMeta")
+    func testOpaqueWireLocateOneofSubMsgRangeValidatesField0() {
+        let candidates: [(fieldNumber: UInt32, expectedWireType: UInt8)] = [
+            (2, WireType.wireUint),
+            (3, WireType.wireSubMsg),
+        ]
+
+        // Sub-message payload: field #1 = 42
+        var subWriter = OmniBufWriter()
+        subWriter.appendTag(fieldNumber: 1, wireType: WireType.wireUint)
+        subWriter.appendVarint(42)
+        let subBytes = subWriter.toBytes()
+
+        func appendOneofBranch(to w: inout OmniBufWriter) {
+            w.appendTag(fieldNumber: 3, wireType: WireType.wireSubMsg)
+            w.appendVarint(UInt64(subBytes.count))
+            w.appendRaw(subBytes)
+        }
+
+        // 1. Valid Field #0 followed by valid oneof sub-message branch returns the exact range.
+        var validW = OmniBufWriter()
+        SchemaMeta(typeName: "Holder", fields: [2: "num", 3: "sub"]).appendField0(to: &validW)
+        appendOneofBranch(to: &validW)
+        let validPacket = validW.toBytes()
+        let validRange = validPacket.withUnsafeBufferPointer { buf in
+            OpaqueWire.locateOneofSubMsgRange(in: buf, fieldNumber: 3, candidates: candidates)
+        }
+        #expect(validRange != nil)
+        if let loc = validRange {
+            #expect(!loc.multiple)
+            #expect(Array(validPacket[loc.start..<loc.end]) == subBytes)
+        }
+
+        // 2. Corrupt Field #0 with non-WireSubMsg wire type must be rejected.
+        var wrongWTW = OmniBufWriter()
+        wrongWTW.appendTag(fieldNumber: 0, wireType: WireType.wireUint)
+        wrongWTW.appendVarint(1)
+        appendOneofBranch(to: &wrongWTW)
+        let wrongWTPacket = wrongWTW.toBytes()
+        let wrongWTRange = wrongWTPacket.withUnsafeBufferPointer { buf in
+            OpaqueWire.locateOneofSubMsgRange(in: buf, fieldNumber: 3, candidates: candidates)
+        }
+        #expect(wrongWTRange == nil)
+
+        // 3. Corrupt Field #0 with WireSubMsg containing invalid UTF-8 in SchemaMeta.type_name must be rejected.
+        var badMetaBody = OmniBufWriter()
+        badMetaBody.appendTag(fieldNumber: 1, wireType: WireType.wireString)
+        badMetaBody.appendBytes([0xFF, 0xFE])
+        let badMetaBytes = badMetaBody.toBytes()
+
+        var badF0FirstW = OmniBufWriter()
+        badF0FirstW.appendTag(fieldNumber: 0, wireType: WireType.wireSubMsg)
+        badF0FirstW.appendVarint(UInt64(badMetaBytes.count))
+        badF0FirstW.appendRaw(badMetaBytes)
+        appendOneofBranch(to: &badF0FirstW)
+        let badF0FirstPacket = badF0FirstW.toBytes()
+        let badF0FirstRange = badF0FirstPacket.withUnsafeBufferPointer { buf in
+            OpaqueWire.locateOneofSubMsgRange(in: buf, fieldNumber: 3, candidates: candidates)
+        }
+        #expect(badF0FirstRange == nil)
+
+        // 4. Corrupt Field #0 trailing after a valid oneof sub-message branch must also be rejected.
+        var badF0AfterW = OmniBufWriter()
+        appendOneofBranch(to: &badF0AfterW)
+        badF0AfterW.appendTag(fieldNumber: 0, wireType: WireType.wireSubMsg)
+        badF0AfterW.appendVarint(UInt64(badMetaBytes.count))
+        badF0AfterW.appendRaw(badMetaBytes)
+        let badF0AfterPacket = badF0AfterW.toBytes()
+        let badF0AfterRange = badF0AfterPacket.withUnsafeBufferPointer { buf in
+            OpaqueWire.locateOneofSubMsgRange(in: buf, fieldNumber: 3, candidates: candidates)
+        }
+        #expect(badF0AfterRange == nil)
+    }
 }

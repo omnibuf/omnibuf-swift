@@ -34,6 +34,11 @@ public struct Location: OmniBufMessage, Equatable, Sendable {
 
     @inlinable
     public var estimatedOmniBufSize: Int {
+        estimatedOmniBufSize(depth: 0)
+    }
+
+    @inlinable
+    public func estimatedOmniBufSize(depth: Int) -> Int {
         var n = 24
         n &+= region.utf8.count
         n &+= datacenter.utf8.count
@@ -42,19 +47,27 @@ public struct Location: OmniBufMessage, Equatable, Sendable {
     }
 
     @inlinable
-    public func marshalOmniBuf() -> [UInt8] {
+    public func marshalOmniBuf() throws -> [UInt8] {
         var w = OmniBufWriter(initialCapacity: max(256, estimatedOmniBufSize))
-        encodeOmniBufBodyFast(into: &w, deterministic: true)
+        try encodeOmniBufBodyFast(into: &w, deterministic: true, depth: 0)
         return w.toBytes()
     }
 
     @inlinable
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
-        encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic)
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)
     }
 
     @inlinable
-    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool) {
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)
+    }
+
+    @inlinable
+    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool, depth: Int = 0) throws {
+        guard depth <= WireType.maxNestingDepth else {
+            throw OmniBufError.depthLimitExceeded(depth)
+        }
         if !self.region.isEmpty {
             w.appendTag(fieldNumber: 1, wireType: WireType.wireString)
             w.appendStringValue(self.region)
@@ -95,52 +108,43 @@ public struct Location: OmniBufMessage, Equatable, Sendable {
                     throw OmniBufError.parse("Field #0 must have WireSubMsg (12), got \(wt)")
                 }
                 let slice = try r.readLenSlice()
-                _ = try SchemaMeta.validateSlice(slice, depth: depth &+ 1, maxDepth: budget.maxDepth)
+                try SchemaMeta.validateSlice(slice, depth: depth &+ 1, budget: &budget)
             case 1:
                 guard wt == WireType.wireString else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readString()
-                try budget.addAlloc(val.utf8.count)
-                self.region = val
+                self.region = try r.readString(budget: &budget)
             case 2:
                 guard wt == WireType.wireString else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readString()
-                try budget.addAlloc(val.utf8.count)
-                self.datacenter = val
+                self.datacenter = try r.readString(budget: &budget)
             case 3:
                 guard wt == WireType.wireString else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readString()
-                try budget.addAlloc(val.utf8.count)
-                self.city = val
+                self.city = try r.readString(budget: &budget)
             case 4:
                 guard wt == WireType.wireUint else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = UInt32(truncatingIfNeeded: try r.readVarint())
-                self.rack = val
+                self.rack = UInt32(truncatingIfNeeded: try r.readVarint())
             case 5:
                 guard wt == WireType.wireFloat32 else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readFloat32()
-                self.latitude = val
+                self.latitude = try r.readFloat32()
             case 6:
                 guard wt == WireType.wireFloat32 else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readFloat32()
-                self.longitude = val
+                self.longitude = try r.readFloat32()
             default:
                 try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
             }
@@ -262,9 +266,9 @@ public struct OpaqueLocation: Sendable {
     }
 
     @inlinable
-    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) {
-        let deterministic = true
-        _ = deterministic
+    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) throws {
+        let depth = 0
+        _ = depth
         switch fnum {
         case 1:
             if !self.dirty_region.isEmpty {
@@ -309,7 +313,7 @@ public struct OpaqueLocation: Sendable {
         }
         var dst: [UInt8] = []
         OpaqueWire.spliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 6) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try? self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }
@@ -318,7 +322,7 @@ public struct OpaqueLocation: Sendable {
     public func tryMarshal() throws -> [UInt8] {
         var dst: [UInt8] = []
         try OpaqueWire.trySpliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 6) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }
@@ -348,25 +352,38 @@ public struct Neighbor: OmniBufMessage, Equatable, Sendable {
 
     @inlinable
     public var estimatedOmniBufSize: Int {
+        estimatedOmniBufSize(depth: 0)
+    }
+
+    @inlinable
+    public func estimatedOmniBufSize(depth: Int) -> Int {
         var n = 16
         n &+= router.utf8.count
         return n
     }
 
     @inlinable
-    public func marshalOmniBuf() -> [UInt8] {
+    public func marshalOmniBuf() throws -> [UInt8] {
         var w = OmniBufWriter(initialCapacity: max(256, estimatedOmniBufSize))
-        encodeOmniBufBodyFast(into: &w, deterministic: true)
+        try encodeOmniBufBodyFast(into: &w, deterministic: true, depth: 0)
         return w.toBytes()
     }
 
     @inlinable
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
-        encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic)
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)
     }
 
     @inlinable
-    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool) {
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)
+    }
+
+    @inlinable
+    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool, depth: Int = 0) throws {
+        guard depth <= WireType.maxNestingDepth else {
+            throw OmniBufError.depthLimitExceeded(depth)
+        }
         if self.peerAsn != 0 {
             w.appendTag(fieldNumber: 1, wireType: WireType.wireUint)
             w.appendVarint(UInt64(self.peerAsn))
@@ -398,29 +415,25 @@ public struct Neighbor: OmniBufMessage, Equatable, Sendable {
                     throw OmniBufError.parse("Field #0 must have WireSubMsg (12), got \(wt)")
                 }
                 let slice = try r.readLenSlice()
-                _ = try SchemaMeta.validateSlice(slice, depth: depth &+ 1, maxDepth: budget.maxDepth)
+                try SchemaMeta.validateSlice(slice, depth: depth &+ 1, budget: &budget)
             case 1:
                 guard wt == WireType.wireUint else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = UInt32(truncatingIfNeeded: try r.readVarint())
-                self.peerAsn = val
+                self.peerAsn = UInt32(truncatingIfNeeded: try r.readVarint())
             case 2:
                 guard wt == WireType.wireString else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readString()
-                try budget.addAlloc(val.utf8.count)
-                self.router = val
+                self.router = try r.readString(budget: &budget)
             case 3:
                 guard wt == WireType.wireUint else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = UInt32(truncatingIfNeeded: try r.readVarint())
-                self.latencyUs = val
+                self.latencyUs = UInt32(truncatingIfNeeded: try r.readVarint())
             case 4:
                 if wt == WireType.wireBoolFalse {
                     self.established = false
@@ -526,9 +539,9 @@ public struct OpaqueNeighbor: Sendable {
     }
 
     @inlinable
-    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) {
-        let deterministic = true
-        _ = deterministic
+    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) throws {
+        let depth = 0
+        _ = depth
         switch fnum {
         case 1:
             if self.dirty_peer_asn != 0 {
@@ -562,7 +575,7 @@ public struct OpaqueNeighbor: Sendable {
         }
         var dst: [UInt8] = []
         OpaqueWire.spliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 4) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try? self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }
@@ -571,7 +584,7 @@ public struct OpaqueNeighbor: Sendable {
     public func tryMarshal() throws -> [UInt8] {
         var dst: [UInt8] = []
         try OpaqueWire.trySpliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 4) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }
@@ -622,29 +635,46 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
 
     @inlinable
     public var estimatedOmniBufSize: Int {
+        estimatedOmniBufSize(depth: 0)
+    }
+
+    @inlinable
+    public func estimatedOmniBufSize(depth: Int) -> Int {
         var n = 44
         n &+= routerId.utf8.count
         for s in tags { n &+= s.utf8.count &+ 4 }
         n &+= prefixes.count &* 8
-        if let m = location { n &+= m.estimatedOmniBufSize &+ 4 }
-        for m in neighbors { n &+= m.estimatedOmniBufSize &+ 4 }
+        if let m = location, depth < WireType.maxNestingDepth { n &+= m.estimatedOmniBufSize(depth: depth &+ 1) &+ 4 }
+        if depth < WireType.maxNestingDepth {
+            for m in neighbors { n &+= m.estimatedOmniBufSize(depth: depth &+ 1) &+ 4 }
+        } else {
+            n &+= neighbors.count &* 16
+        }
         return n
     }
 
     @inlinable
-    public func marshalOmniBuf() -> [UInt8] {
+    public func marshalOmniBuf() throws -> [UInt8] {
         var w = OmniBufWriter(initialCapacity: max(256, estimatedOmniBufSize))
-        encodeOmniBufBodyFast(into: &w, deterministic: true)
+        try encodeOmniBufBodyFast(into: &w, deterministic: true, depth: 0)
         return w.toBytes()
     }
 
     @inlinable
     public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions) throws {
-        encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic)
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: 0)
     }
 
     @inlinable
-    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool) {
+    public func encodeOmniBufBody(into writer: inout OmniBufWriter, options: EncodeOptions, depth: Int) throws {
+        try encodeOmniBufBodyFast(into: &writer, deterministic: options.deterministic, depth: depth)
+    }
+
+    @inlinable
+    public func encodeOmniBufBodyFast(into w: inout OmniBufWriter, deterministic: Bool, depth: Int = 0) throws {
+        guard depth <= WireType.maxNestingDepth else {
+            throw OmniBufError.depthLimitExceeded(depth)
+        }
         if self.asn != 0 {
             w.appendTag(fieldNumber: 1, wireType: WireType.wireUint)
             w.appendVarint(UInt64(self.asn))
@@ -669,6 +699,8 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
             w.appendFloat64(self.cpuLoad)
         }
         if !self.tags.isEmpty {
+            let arrDepth = depth &+ 1
+            guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
             w.appendTag(fieldNumber: 7, wireType: WireType.wireArray)
             let lenPos = w.reserveLength2()
             w.appendByte(WireType.wireString)
@@ -679,6 +711,8 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
             w.backpatchLength2(at: lenPos)
         }
         if !self.prefixes.isEmpty {
+            let arrDepth = depth &+ 1
+            guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
             w.appendTag(fieldNumber: 8, wireType: WireType.wireArray)
             let lenPos = w.reserveLength2()
             w.appendByte(WireType.wireUint)
@@ -689,48 +723,28 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
             w.backpatchLength2(at: lenPos)
         }
         if let sub = self.location {
+            let nextDepth = depth &+ 1
+            guard nextDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(nextDepth) }
             w.appendTag(fieldNumber: 9, wireType: WireType.wireSubMsg)
-            if sub.estimatedOmniBufSize > 16_383 {
-                let lenPos = w.reserveLength4()
-                sub.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                w.backpatchLength4(at: lenPos)
-            } else {
-                let lenPos = w.reserveLength2()
-                sub.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                w.backpatchLength2(at: lenPos)
-            }
+            let lenPos = w.reserveLength2()
+            try sub.encodeOmniBufBodyFast(into: &w, deterministic: deterministic, depth: nextDepth)
+            w.backpatchLength2(at: lenPos)
         }
         if !self.neighbors.isEmpty {
+            let arrDepth = depth &+ 1
+            guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
+            let elemDepth = arrDepth &+ 1
+            guard elemDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(elemDepth) }
             w.appendTag(fieldNumber: 10, wireType: WireType.wireArray)
-            var arrEst = 8
-            for elem in self.neighbors { arrEst &+= elem.estimatedOmniBufSize &+ 4 }
-            if arrEst > 16_383 {
-                let lenPos = w.reserveLength4()
-                w.appendByte(WireType.wireSubMsg)
-                w.appendVarint(UInt64(self.neighbors.count))
-                for elem in self.neighbors {
-                    if elem.estimatedOmniBufSize > 16_383 {
-                        let elemLenPos = w.reserveLength4()
-                        elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                        w.backpatchLength4(at: elemLenPos)
-                    } else {
-                        let elemLenPos = w.reserveLength2()
-                        elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                        w.backpatchLength2(at: elemLenPos)
-                    }
-                }
-                w.backpatchLength4(at: lenPos)
-            } else {
-                let lenPos = w.reserveLength2()
-                w.appendByte(WireType.wireSubMsg)
-                w.appendVarint(UInt64(self.neighbors.count))
-                for elem in self.neighbors {
-                    let elemLenPos = w.reserveLength2()
-                    elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                    w.backpatchLength2(at: elemLenPos)
-                }
-                w.backpatchLength2(at: lenPos)
+            let lenPos = w.reserveLength2()
+            w.appendByte(WireType.wireSubMsg)
+            w.appendVarint(UInt64(self.neighbors.count))
+            for elem in self.neighbors {
+                let elemLenPos = w.reserveLength2()
+                try elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic, depth: elemDepth)
+                w.backpatchLength2(at: elemLenPos)
             }
+            w.backpatchLength2(at: lenPos)
         }
         if self.sequence != 0 {
             w.appendTag(fieldNumber: 11, wireType: WireType.wireUint)
@@ -752,22 +766,19 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
                     throw OmniBufError.parse("Field #0 must have WireSubMsg (12), got \(wt)")
                 }
                 let slice = try r.readLenSlice()
-                _ = try SchemaMeta.validateSlice(slice, depth: depth &+ 1, maxDepth: budget.maxDepth)
+                try SchemaMeta.validateSlice(slice, depth: depth &+ 1, budget: &budget)
             case 1:
                 guard wt == WireType.wireUint else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = UInt32(truncatingIfNeeded: try r.readVarint())
-                self.asn = val
+                self.asn = UInt32(truncatingIfNeeded: try r.readVarint())
             case 2:
                 guard wt == WireType.wireString else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readString()
-                try budget.addAlloc(val.utf8.count)
-                self.routerId = val
+                self.routerId = try r.readString(budget: &budget)
             case 3:
                 if wt == WireType.wireBoolFalse {
                     self.active = false
@@ -781,22 +792,19 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readVarint()
-                self.uptimeSec = val
+                self.uptimeSec = try r.readVarint()
             case 5:
                 guard wt == WireType.wireSint else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readSint32()
-                self.rssiDbm = val
+                self.rssiDbm = try r.readSint32()
             case 6:
                 guard wt == WireType.wireFloat64 else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readFloat64()
-                self.cpuLoad = val
+                self.cpuLoad = try r.readFloat64()
             case 7:
                 guard wt == WireType.wireArray else {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
@@ -816,8 +824,7 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
                 var er = er0
                 self.tags.reserveCapacity(newCap)
                 for _ in 0..<count {
-                    let elem = try er.readString()
-                    try budget.addAlloc(elem.utf8.count)
+                    let elem = try er.readString(budget: &budget)
                     self.tags.append(elem)
                 }
                 guard er.isAtEnd else { throw OmniBufError.parse("WireArray trailing bytes") }
@@ -887,8 +894,7 @@ public struct PeerUpdate: OmniBufMessage, Equatable, Sendable {
                     try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
                     continue
                 }
-                let val = try r.readVarint()
-                self.sequence = val
+                self.sequence = try r.readVarint()
             default:
                 try r.validateValue(wireType: wt, inCollection: false, depth: depth, maxDepth: budget.maxDepth)
             }
@@ -1046,7 +1052,7 @@ public struct OpaquePeerUpdate: Sendable {
     @inlinable
     public func getLocation() -> OpaqueLocation {
         if (dirtyMask & (1 &<< 9)) != 0 {
-            return OpaqueLocation(dirty_location?.marshalOmniBuf() ?? [])
+            return OpaqueLocation((try? dirty_location?.marshalOmniBuf()) ?? [])
         }
         return withSlice { slice in
             guard let loc = OpaqueWire.locateSubMsgRange(in: slice, fieldNumber: 9) else {
@@ -1085,9 +1091,9 @@ public struct OpaquePeerUpdate: Sendable {
     }
 
     @inlinable
-    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) {
-        let deterministic = true
-        _ = deterministic
+    internal func appendDirtyField(_ fnum: UInt32, into w: inout OmniBufWriter) throws {
+        let depth = 0
+        _ = depth
         switch fnum {
         case 1:
             if self.dirty_asn != 0 {
@@ -1120,6 +1126,8 @@ public struct OpaquePeerUpdate: Sendable {
             }
         case 7:
             if !self.dirty_tags.isEmpty {
+                let arrDepth = depth &+ 1
+                guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
                 w.appendTag(fieldNumber: 7, wireType: WireType.wireArray)
                 let lenPos = w.reserveLength2()
                 w.appendByte(WireType.wireString)
@@ -1131,6 +1139,8 @@ public struct OpaquePeerUpdate: Sendable {
             }
         case 8:
             if !self.dirty_prefixes.isEmpty {
+                let arrDepth = depth &+ 1
+                guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
                 w.appendTag(fieldNumber: 8, wireType: WireType.wireArray)
                 let lenPos = w.reserveLength2()
                 w.appendByte(WireType.wireUint)
@@ -1142,49 +1152,29 @@ public struct OpaquePeerUpdate: Sendable {
             }
         case 9:
             if let sub = self.dirty_location {
+                let nextDepth = depth &+ 1
+                guard nextDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(nextDepth) }
                 w.appendTag(fieldNumber: 9, wireType: WireType.wireSubMsg)
-                if sub.estimatedOmniBufSize > 16_383 {
-                    let lenPos = w.reserveLength4()
-                    sub.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                    w.backpatchLength4(at: lenPos)
-                } else {
-                    let lenPos = w.reserveLength2()
-                    sub.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                    w.backpatchLength2(at: lenPos)
-                }
+                let lenPos = w.reserveLength2()
+                try sub.encodeOmniBufBodyFast(into: &w, deterministic: true, depth: nextDepth)
+                w.backpatchLength2(at: lenPos)
             }
         case 10:
             if !self.dirty_neighbors.isEmpty {
+                let arrDepth = depth &+ 1
+                guard arrDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(arrDepth) }
+                let elemDepth = arrDepth &+ 1
+                guard elemDepth <= WireType.maxNestingDepth else { throw OmniBufError.depthLimitExceeded(elemDepth) }
                 w.appendTag(fieldNumber: 10, wireType: WireType.wireArray)
-                var arrEst = 8
-                for elem in self.dirty_neighbors { arrEst &+= elem.estimatedOmniBufSize &+ 4 }
-                if arrEst > 16_383 {
-                    let lenPos = w.reserveLength4()
-                    w.appendByte(WireType.wireSubMsg)
-                    w.appendVarint(UInt64(self.dirty_neighbors.count))
-                    for elem in self.dirty_neighbors {
-                        if elem.estimatedOmniBufSize > 16_383 {
-                            let elemLenPos = w.reserveLength4()
-                            elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                            w.backpatchLength4(at: elemLenPos)
-                        } else {
-                            let elemLenPos = w.reserveLength2()
-                            elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                            w.backpatchLength2(at: elemLenPos)
-                        }
-                    }
-                    w.backpatchLength4(at: lenPos)
-                } else {
-                    let lenPos = w.reserveLength2()
-                    w.appendByte(WireType.wireSubMsg)
-                    w.appendVarint(UInt64(self.dirty_neighbors.count))
-                    for elem in self.dirty_neighbors {
-                        let elemLenPos = w.reserveLength2()
-                        elem.encodeOmniBufBodyFast(into: &w, deterministic: deterministic)
-                        w.backpatchLength2(at: elemLenPos)
-                    }
-                    w.backpatchLength2(at: lenPos)
+                let lenPos = w.reserveLength2()
+                w.appendByte(WireType.wireSubMsg)
+                w.appendVarint(UInt64(self.dirty_neighbors.count))
+                for elem in self.dirty_neighbors {
+                    let elemLenPos = w.reserveLength2()
+                    try elem.encodeOmniBufBodyFast(into: &w, deterministic: true, depth: elemDepth)
+                    w.backpatchLength2(at: elemLenPos)
                 }
+                w.backpatchLength2(at: lenPos)
             }
         case 11:
             if self.dirty_sequence != 0 {
@@ -1204,7 +1194,7 @@ public struct OpaquePeerUpdate: Sendable {
         }
         var dst: [UInt8] = []
         OpaqueWire.spliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 11) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try? self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }
@@ -1213,7 +1203,7 @@ public struct OpaquePeerUpdate: Sendable {
     public func tryMarshal() throws -> [UInt8] {
         var dst: [UInt8] = []
         try OpaqueWire.trySpliceFields(into: &dst, raw: raw, offset: offset, length: length, dirtyMask: dirtyMask, maxField: 11) { w, fnum in
-            self.appendDirtyField(fnum, into: &w)
+            try self.appendDirtyField(fnum, into: &w)
         }
         return dst
     }

@@ -99,4 +99,35 @@ struct ConnectIntegrationTests {
             let _: ConnectPingRequest = try limited.deserialize(source: data)
         }
     }
+
+    @Test("Connect codec rejects oversized Data before buffer copy or decoding")
+    func testOversizedDataRejectedBeforeCopy() throws {
+        let validMsg = ConnectPingRequest(node: "ok", seq: 1, ok: false)
+        let validData = try OmniBufConnectCodec.compact.serialize(message: validMsg)
+
+        // Exact maxMessageBytes boundary succeeds.
+        let exactCodec = OmniBufConnectCodec(
+            encodeOptions: .default,
+            decodeOptions: DecodeOptions(maxMessageBytes: validData.count)
+        )
+        let decoded: ConnectPingRequest = try exactCodec.deserialize(source: validData)
+        #expect(decoded == validMsg)
+
+        // One byte over maxMessageBytes with corrupt wire bytes throws allocationLimitExceeded before decoding.
+        let corruptOversized = Data(repeating: 0xFF, count: validData.count + 1)
+        do {
+            let _: ConnectPingRequest = try exactCodec.deserialize(source: corruptOversized)
+            Issue.record("expected allocationLimitExceeded for Data exceeding maxMessageBytes")
+        } catch OmniBufError.allocationLimitExceeded {}
+
+        // Zero byte cap rejects any non-empty Data immediately.
+        let zeroCodec = OmniBufConnectCodec(
+            encodeOptions: .default,
+            decodeOptions: DecodeOptions(maxMessageBytes: 0)
+        )
+        do {
+            let _: ConnectPingRequest = try zeroCodec.deserialize(source: Data([0xFF]))
+            Issue.record("expected allocationLimitExceeded for maxMessageBytes == 0")
+        } catch OmniBufError.allocationLimitExceeded {}
+    }
 }
