@@ -59,6 +59,7 @@ jobs:
   build-plugin:
     name: Build protoc-gen-omnibuf-swift (${{ matrix.target }})
     needs: verify
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
