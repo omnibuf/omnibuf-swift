@@ -33,9 +33,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .build
-          key: ${{ runner.os }}-swift-6.2-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          key: ${{ runner.os }}-swift-6.4.4-${{ hashFiles('Package.swift', 'Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-swift-6.2-
+            ${{ runner.os }}-swift-6.4.4-
 
       - name: Install tools via mise
         uses: jdx/mise-action@v5
@@ -88,9 +88,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .build
-          key: ${{ runner.os }}-swift-6.2-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          key: ${{ runner.os }}-swift-6.4.4-${{ hashFiles('Package.swift', 'Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-swift-6.2-
+            ${{ runner.os }}-swift-6.4.4-
 
       - name: Build protoc-gen-omnibuf-swift
         run: swift build -c release --product protoc-gen-omnibuf-swift

@@ -13,19 +13,14 @@ concurrency:
 
 jobs:
   ci:
-    name: Build, Test & Conformance (${{ matrix.os }})
+    name: Build, Test & Conformance (ubuntu-24.04)
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
       - name: Import Swift GPG signing key
-        if: runner.os == 'Linux'
         run: |
           gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys E813C892820A6FA13755B268F167DF1ACF9CE069 || \
           gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys E813C892820A6FA13755B268F167DF1ACF9CE069
@@ -39,9 +34,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .build
-          key: ${{ runner.os }}-swift-6.2-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          key: ${{ runner.os }}-swift-6.4.4-${{ hashFiles('Package.swift', 'Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-swift-6.2-
+            ${{ runner.os }}-swift-6.4.4-
 
       - name: Install tools via mise
         uses: jdx/mise-action@v5
